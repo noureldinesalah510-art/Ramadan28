@@ -874,6 +874,7 @@ function register() {
     '<div id="rinfo"></div>' +
     '<label>الفريق</label><select id="rteam">' + opts + '</select>' +
     '<label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="rres" style="width:auto"> بديل (من ٢ بدلاء الفريق)</label>' +
+    '<label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" id="rkeeper" style="width:auto"> حارس مرمى (واحد لكل فريق)</label>' +
     '<button class="btn" id="rsave">حفظ اللاعب</button><div id="rout"></div>');
   $('rnid').addEventListener('input', onNid);
   $('rsave').onclick = savePlayer;
@@ -921,6 +922,14 @@ async function savePlayer(confirmFlag) {
       '<div><b>تم تسجيل اللاعب</b><small>' + esc(r.team) + ' — ' + esc(r.category) + ' — ' + r.age + ' سنة</small></div></div>' +
       (r.warning ? '<div class="note o">اتسجل مع تحذير المادتين ٢٠ و ٢١، والقرار في سجل التعديلات.</div>' : '') +
       '<div class="cta"><button class="btn gh" onclick="go(\'check\')">فحص لاعب تاني</button></div></div>';
+    if (r.id && $('rkeeper') && $('rkeeper').checked) {
+      try {
+        const k = await rpc('tn_player_keeper', { p_player: r.id, p_on: true });
+        if (k && k.ok) $('rout').innerHTML += '<div class="note ' + (k.replaced ? 'o' : '') + '">' +
+          (k.replaced ? 'اتعلم حارس مرمى، والحارس السابق (' + esc(k.replaced) + ') اتشالت علامته.' : 'اتعلم حارس مرمى للفريق.') + '</div>';
+        else if (k && k.error) $('rout').innerHTML += '<div class="err">' + esc(errMsg(k.error)) + '</div>';
+      } catch (e) { $('rout').innerHTML += '<div class="err">' + esc(String(e.message || e)) + '</div>'; }
+    }
     $('rname').value = ''; $('rnid').value = ''; $('rinfo').innerHTML = '';
   } catch (e) {
     const m = String(e.message || '');
@@ -970,12 +979,81 @@ async function teams() {
 /* ---------- top ---------- */
 async function topScorers() {
   const my = SEQ;
-  V('<h1 class="page">الهدافون</h1><p class="sub">بيتحسب تلقائي من المباريات المعتمدة</p><div id="topbox">…</div>');
-  const rows = await rpc('tn_top', { p_comp: null });
+  V('<h1 class="page">الهدافون والجوائز</h1><p class="sub">كله بيتحسب تلقائي من المباريات المعتمدة بس</p><div id="topbox">تحميل…</div>');
+  let d = null, err = null;
+  try { d = await rpc('tn_stats'); } catch (e) { err = e; }
   if (my !== SEQ) return;
-  $('topbox').innerHTML = '<div class="list">' + (rows || []).map((r, i) =>
-    '<div class="li"><b class="num" style="width:22px;color:var(--muted)">' + (i + 1) + '</b><div><b>' + esc(r.name) + '</b>' +
-    '<small>' + esc(r.team) + ' — ' + esc(r.competition) + '</small></div><div class="l num"><b style="font-size:16px;color:var(--blue-d)">' + r.goals + '</b></div></div>').join('') + '</div>';
+  if (err) { $('topbox').innerHTML = '<div class="err">' + esc(err.message) + '</div>'; return; }
+  d = d || {};
+  const L = (a) => (a || []);
+  const block = (t, rule, body) => '<div class="card" style="margin-top:12px"><b style="font-size:14px">' + t + '</b>' +
+    '<p class="sub" style="margin:2px 0 8px;font-size:11.5px">' + rule + '</p>' + body + '</div>';
+  const list = (rows) => '<div class="list">' + rows.join('') + '</div>';
+  const non = (t) => '<div class="note">' + t + '</div>';
+  const A = (n, o, t2, m) => (n === 1 ? o : (n === 2 ? t2 : n + ' ' + m));
+
+  // أفضل لاعب
+  const best = L(d.best);
+  const bestBody = best.length ? list(best.map((r, i) =>
+    '<div class="li"><b class="num" style="width:20px;color:var(--muted)">' + (i + 1) + '</b>' +
+    '<div style="flex:1"><b>' + esc(r.player) + '</b><small>' + esc(r.team) + ' — ' + esc(r.competition) + '</small>' +
+    '<small>' + [A(r.goals, 'هدف واحد', 'هدفين', 'أهداف'),
+                 r.wins ? A(r.wins, 'فوز واحد', 'فوزين', 'فوز') : '',
+                 r.draws ? A(r.draws, 'تعادل واحد', 'تعادلين', 'تعادل') : '',
+                 r.yellow ? A(r.yellow, 'إنذار واحد', 'إنذارين', 'إنذارات') : '',
+                 r.red ? A(r.red, 'طرد واحد', 'طردين', 'حالات طرد') : '',
+                 r.motm ? 'رجل المباراة ' + (r.motm === 1 ? 'مرة' : (r.motm === 2 ? 'مرتين' : r.motm + ' مرات')) : ''].filter(Boolean).join(' · ') + '</small></div>' +
+    '<div class="l"><b class="num" style="font-size:17px;color:var(--blue-d)">' + r.points + '</b><small>نقطة</small></div></div>')) : non('لسه مفيش مباريات معتمدة.');
+
+  // أفضل حارس
+  const keepers = L(d.keepers);
+  const keepBody = keepers.length ? list(keepers.map((r, i) =>
+    '<div class="li"><b class="num" style="width:20px;color:var(--muted)">' + (i + 1) + '</b>' +
+    '<div style="flex:1"><b>' + esc(r.player) + '</b><small>' + esc(r.team) + ' — ' + esc(r.competition) + '</small>' +
+    '<small>' + A(r.matches, 'مباراة واحدة', 'مباراتين', 'مباريات') + ' · دخل فيه ' +
+      A(r.conceded, 'هدف واحد', 'هدفين', 'أهداف') + '</small></div>' +
+    '<div class="l"><b class="num" style="font-size:17px;color:var(--blue-d)">' + r.per_match + '</b><small>في المباراة</small></div></div>'))
+    : non('مفيش حارس متعلم عليه. علّم الحارس من ملف الفريق (زرار «حارس» جنب اسمه).');
+
+  // الهدافون
+  const sc = L(d.scorers);
+  const scBody = sc.length ? list(sc.map((r, i) =>
+    '<div class="li"><b class="num" style="width:20px;color:var(--muted)">' + (i + 1) + '</b>' +
+    '<div style="flex:1"><b>' + esc(r.name) + '</b><small>' + esc(r.team) + ' — ' + esc(r.competition) + '</small></div>' +
+    '<div class="l"><b class="num" style="font-size:17px;color:var(--blue-d)">' + r.goals + '</b><small>هدف</small></div></div>')) : non('لسه مفيش أهداف.');
+
+  // الكروت
+  const cr = (arr, key, col) => L(arr).length ? list(L(arr).map((r) =>
+    '<div class="li"><div style="flex:1"><b>' + esc(r.player) + '</b><small>' + esc(r.team) + '</small></div>' +
+    '<div class="l"><b class="num" style="font-size:16px;color:' + col + '">' + r[key] + '</b></div></div>')) : non('مفيش.');
+  const yellowBody = cr(d.yellow, 'yellow', '#8A5A00');
+  const redBody = cr(d.red, 'red', 'var(--red)');
+
+  // رجل المباراة
+  const mo = L(d.motm);
+  const moBody = mo.length ? list(mo.map((r) =>
+    '<div class="li"><div style="flex:1"><b>' + esc(r.team_a) + ' <span class="num" dir="ltr" style="unicode-bidi:isolate;display:inline-block">' + r.goals_a + ' - ' + r.goals_b + '</span> ' + esc(r.team_b) + '</b>' +
+    '<small>' + esc(dmy(r.played_on)) + ' · ' + esc(r.competition) + '</small>' +
+    '<small>' + (r.player ? 'رجل المباراة: <b>' + esc(r.player) + '</b> (' + r.points + ' نقطة)' : 'مفيش أحداث كفاية') + '</small></div></div>'))
+    : non('لسه مفيش مباريات معتمدة.');
+
+  $('topbox').innerHTML =
+    block('أفضل لاعب في الدورة', 'هدف ٣ · فوز الفريق ٢ · تعادل ١ · إنذار −٢ · طرد −٥ · رجل المباراة ٢', bestBody) +
+    block('أفضل حارس', 'أقل متوسط أهداف دخلت عليه في المباريات المعتمدة · مباراتين على الأقل', keepBody) +
+    block('الهدافون', 'مجموع الأهداف في المباريات المعتمدة', scBody) +
+    block('أكتر إنذارات', 'مجموع الإنذارات في المباريات المعتمدة', yellowBody) +
+    block('أكتر طرد', 'مجموع الطرد في المباريات المعتمدة', redBody) +
+    block('رجل المباراة', 'الأعلى نقاط في كل مباراة معتمدة', moBody) +
+    '<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;font-size:13px">طريقة حساب كل رقم</summary>' +
+    '<div class="note" style="line-height:1.95;margin-top:8px">' +
+    '<b>رجل المباراة</b>: في كل مباراة معتمدة، اللي بيتحسب له: كل لاعب سجل أو خد كارت، وحارس المرمى.' +
+    ' النقاط: هدف ٣، إنذار −٢، طرد −٥، والحارس +٣ لو شباكه نضيفة و+٢ لو دخل فيه هدف واحد.' +
+    ' الأعلى نقاط ياخد اللقب. لو التعادل: الأهداف، ثم أقل أهداف دخلت عليه، ثم الفريق الكسبان.<br>' +
+    '<b>أفضل لاعب</b>: مجموع كل مبارياته المعتمدة: هدف ٣ + فوز فريقه ٢ + تعادل فريقه ١ − إنذار ٢ − طرد ٥ + رجل مباراة ٢.<br>' +
+    '<b>أفضل حارس</b>: متوسط الأهداف اللي دخلت في مباريات فريقه المعتمدة، الأقل الأول، ولازم مباراتين على الأقل.' +
+    ' التعادل: أكتر مباريات. الحارس بيتعلم من ملف الفريق، واحد لكل فريق.<br>' +
+    '<b>الإنذارات والطرد</b>: مجموع الكروت في المباريات المعتمدة بس. المباريات المسودة والملغية مش داخلة في أي رقم فوق.' +
+    '</div></details>';
 }
 
 /* ---------- settings ---------- */
@@ -1069,7 +1147,7 @@ function more() {
     INSTALL.ev ? 'دوسة واحدة — أيقونة على الشاشة ويفتح ملء الشاشة' : 'خطوتين على الموبايل'));
   rows.push(row("go('outbox')", 'اللي مستني الرفع' + (qn ? ' (' + qn + ')' : ''), qn ? 'فيه حاجات محفوظة على الموبايل لسه' : 'كله مرفوع'));
   rows.push(row("go('teams')", 'الفرق', 'ملف كل فريق واللاعبين'));
-  rows.push(row("go('top')", 'الهدافون', 'من المباريات المعتمدة'));
+  rows.push(row("go('top')", 'الهدافون والجوائز', 'أفضل لاعب وحارس ورجل المباراة والكروت'));
   rows.push(row("go('standings')", 'جدول الترتيب', 'من المباريات المعتمدة — جاهز للطباعة'));
   if (can('settings')) rows.push(row("go('settings')", 'إعدادات الدورة', 'الحدود والمواد'));
   if (can('audit')) rows.push(row("go('audit')", 'سجل التعديلات', 'مين عمل إيه وامتى'));
@@ -1083,6 +1161,14 @@ function more() {
 /* ---------- ملف الفريق ---------- */
 let TEAMID = null, SQ = [];
 function goTeam(id) { TEAMID = id; go('team'); }
+async function toggleKeeper(id, off) {
+  try {
+    const r = await rpc('tn_player_keeper', { p_player: id, p_on: !off });
+    if (r && r.ok === false) { alert(errMsg(r.error)); return; }
+    if (r && r.replaced && !off) alert('الحارس السابق (' + r.replaced + ') اتشالت علامته.');
+  } catch (e) { alert(String(e.message || e)); return; }
+  team();
+}
 async function team() {
   const my = SEQ;
   V('<h1 class="page">ملف الفريق</h1><p class="sub">تحميل…</p>');
@@ -1092,6 +1178,9 @@ async function team() {
   if (my !== SEQ) return;
   SQ = sq || [];
   try { const g = await rpc('tn_team_get', { p_team: TEAMID }); if (g && g.ok) info = g.team; } catch (e) {}
+  if (my !== SEQ) return;
+  let keepSet = new Set();
+  try { const kk = await rpc('tn_keepers'); (kk || []).forEach(x => keepSet.add(String(x.player_id))); } catch (e) {}
   if (my !== SEQ) return;
   const t = (S.teams || []).find(x => String(x.id) === String(TEAMID)) || {};
   const live = SQ.filter(p => p.status !== 'مشطوب');
@@ -1106,6 +1195,8 @@ async function team() {
       (p.yellow ? '<span class="chip y">' + p.yellow + ' إنذار</span>' : '') +
       (p.red ? '<span class="chip r">' + p.red + ' طرد</span>' : '') +
       (p.ban ? '<span class="chip p">إيقاف ' + p.ban + '</span>' : '') +
+      (keepSet.has(String(p.id)) ? '<span class="chip b">حارس</span>' : '') +
+      ((can('teams') || can('register')) ? '<button class="mini" onclick="toggleKeeper(' + p.id + ',' + (keepSet.has(String(p.id)) ? 'true' : 'false') + ')">' + (keepSet.has(String(p.id)) ? 'شيل' : 'حارس') + '</button>' : '') +
       (can('player_delete') ? '<button class="mini r" onclick="delPlayer(' + p.id + ')">حذف</button>' : '') +
     '</div></div>';
   const goneRow = (p) => '<div class="li"><div style="flex:1"><b style="text-decoration:line-through;color:var(--muted)">' + esc(p.name) + '</b>' +
