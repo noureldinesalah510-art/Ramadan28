@@ -56,6 +56,9 @@ label{display:block;font-size:12px;color:var(--muted);margin:14px 2px 6px}
 .btn.or{background:var(--orange);color:#3A2200}
 .btn.sm{padding:10px;font-size:13px;margin-top:0}
 .err{background:var(--red-s);color:var(--red);border-radius:10px;padding:10px 12px;font-size:12px;margin-top:12px}
+.pwrow{position:relative}
+.pwrow input{padding-left:38px}
+.eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:17px;line-height:1;padding:6px;cursor:pointer;opacity:.65}
 
 /* shell */
 header{position:sticky;top:0;z-index:20;background:var(--ink);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px}
@@ -220,9 +223,9 @@ textarea{font-family:inherit;font-size:15px;width:100%;border:1.5px solid var(--
     <div class="ltitle">دخول النظام</div>
     <div class="lsub">بحسابك اللي عمله مدير النظام</div>
     <label>اسم المستخدم أو الإيميل</label>
-    <input id="lmail" type="text" inputmode="text" autocapitalize="off" autocomplete="username" dir="ltr">
+    <input id="lmail" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="username" dir="ltr">
     <label>كلمة السر</label>
-    <input id="lpass" type="password" autocomplete="current-password">
+    <input id="lpass" type="password" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password">
     <button class="btn" id="lgo">دخول</button>
     <div class="err hide" id="lerr"></div>
   </div>
@@ -286,7 +289,8 @@ const ERR = {
   locked_match:'المباراة معتمدة — مش هينفع تتعدل', not_found:'مش موجود',
   deleted:'اللاعب ده متشطب قبل كده', bad_username:'اسم المستخدم مش صح (حروف إنجليزي وأرقام، ٣ على الأقل)',
   short_pass:'كلمة السر قصيرة (٦ حروف على الأقل)', user_exists:'اسم المستخدم محجوز، اختار غيره',
-  no_user:'المستخدم مش موجود', self:'مش هينفع تحذف حسابك انت', reauth:'لازم تأكيد كلمة السر من جديد'
+  no_user:'المستخدم مش موجود', self:'مش هينفع تحذف حسابك انت', reauth:'لازم تأكيد كلمة السر من جديد',
+  weak_password:'كلمة السر ضعيفة — اكتب واحدة أقوى', same_password:'كلمة السر دي هي نفسها الحالية'
 };
 const errMsg = (e) => ERR[e] || e || 'حصل خطأ';
 
@@ -309,7 +313,25 @@ const NAVPERM = { check:'register', register:'register', settings:'settings', au
 const can = (p) => !!(S.perm && (S.perm.role === 'admin' || (S.perm.perms || []).indexOf(p) >= 0));
 const isAdmin = () => !!(S.perm && S.perm.role === 'admin');
 const ROLE_AR = { admin:'مدير النظام', editor:'مشرف', viewer:'مطّلع', none:'بدون صلاحية' };
-const mailOf = (v) => { const t = String(v || '').trim(); return t.indexOf('@') >= 0 ? t : t.toLowerCase() + '@tn28.local'; };
+const cleanMail = (v) => String(v == null ? '' : v).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
+const mailOf = (v) => { const t = cleanMail(v); return t.indexOf('@') >= 0 ? t : t.toLowerCase() + '@tn28.local'; };
+/* عميل منفصل تماماً لتأكيد كلمة السر — مش بيلمس جلسة الشاشة ومش بيحفظ أي حاجة */
+const freshClient = () => supabase.createClient(SB_URL, SB_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false,
+    storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }
+});
+/* السبب الحقيقي لفشل الدخول، مش رسالة واحدة لكل حاجة */
+function authReason(error) {
+  const m = String((error && (error.message || error.error_description || error.msg)) || '');
+  const c = String((error && (error.code || error.error_code || error.status)) || '');
+  const all = m + ' ' + c;
+  if (/invalid login credentials|invalid_credentials/i.test(all)) return 'wrong';
+  if (/email not confirmed|email_not_confirmed/i.test(all)) return 'الإيميل ده مش متأكد في النظام — لازم الإدارة تأكده الأول';
+  if (/rate limit|too many|429|over_request/i.test(all)) return 'محاولات كتير في وقت قصير — استنى دقيقة وجرب تاني';
+  if (/fetch|network|load failed|offline/i.test(all)) return 'النت وقع — اتأكد من الإنترنت وجرب تاني';
+  if (/database error|unexpected_failure|500/i.test(all)) return 'السيرفر فيه مشكلة مؤقتة — جرب بعد شوية';
+  return m || ('خطأ رقم ' + (c || '؟'));
+}
 async function loadMe() {
   try { S.perm = await rpc('tn_me'); S.role = (S.perm && S.perm.role) || 'none'; return; }
   catch (e) {
@@ -859,7 +881,7 @@ function userEdit(uid) {
     (isAdminU ? '<div class="note">الحساب ده مدير نظام — معاه كل الصلاحيات دايماً.</div>' : permBoxes('eedit', u.perms || [])) +
     '<button class="btn" id="esave">حفظ التغييرات</button><div id="eout"></div></div>' +
     '<div class="card"><b style="font-size:14px">كلمة سر جديدة</b>' +
-    '<label>كلمة السر الجديدة</label><input id="epass" dir="ltr" autocomplete="new-password">' +
+    '<label>كلمة السر الجديدة</label><input id="epass" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password">' +
     '<button class="btn gh" id="epassbtn">تغيير كلمة السر</button><div id="pout"></div></div>' +
     (isAdminU ? '' : '<div class="card" style="border-color:#F3C4C4;background:#FFF7F7"><b style="font-size:14px;color:#B42318">حذف الحساب</b>' +
       '<div class="note" style="background:#fff;color:#B42318">الحساب بيقفل نهائي. اللي عمله في سجل التعديلات بيفضل باسمه.</div>' +
@@ -913,9 +935,10 @@ function wipeScreen() {
       '<div class="note">ملف JSON فيه كل اللي مسجل (الرقم القومي فيه مموّه). نزّله قبل أي حاجة.</div>' +
       '<button class="btn gh" id="bk">تنزيل نسخة احتياطية</button><div id="bkout"></div></div>' +
     '<div class="card" style="border-color:#F3C4C4"><b style="font-size:14px;color:#B42318">٢) تأكيد بكلمة السر</b>' +
-      '<label>الإيميل أو اسم المستخدم</label><input id="wmail" dir="ltr" autocapitalize="off" autocomplete="off">' +
-      '<label>كلمة السر</label><input id="wpass" type="password" dir="ltr" autocomplete="current-password">' +
-      '<label>اكتب كلمة «حذف» في الخانة دي</label><input id="wword" dir="ltr" placeholder="حذف">' +
+      '<div class="note">بنفس الإيميل أو اسم المستخدم اللي بتدخل بيه. دوس على 👁 لو عايز تشوف اللي مكتوب.</div>' +
+      '<label>الإيميل أو اسم المستخدم</label><input id="wmail" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">' +
+      '<label>كلمة السر</label><div class="pwrow"><input id="wpass" type="password" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"><button type="button" class="eye" id="weye" aria-label="اظهر كلمة السر">👁</button></div>' +
+      '<label>اكتب كلمة «حذف» في الخانة دي</label><input id="wword" dir="ltr" placeholder="حذف" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<button class="btn" style="background:#B42318" id="wgo">امسح كل البيانات نهائي</button><div id="wout"></div></div>' +
     '<button class="btn gh" onclick="go(\'more\')">رجوع</button>');
   $('bk').onclick = async () => {
@@ -932,35 +955,73 @@ function wipeScreen() {
       out.innerHTML = '<div class="note">الملف نزل على جهازك باسم ' + esc(a.download) + '</div>';
     } catch (e) { out.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
   };
+  const wdone = (r) => {
+    S.teams = [];
+    V('<h1 class="page">تم المسح</h1><p class="sub">الدورة رجعت فاضية</p>' +
+      '<div class="card ok"><div class="chead"><div class="mark" style="background:var(--green)">✓</div>' +
+      '<div><b>كل البيانات اتمسحت</b><small>' + r.teams + ' فريق · ' + r.players + ' لاعب · ' + r.matches + ' مباراة</small></div></div>' +
+      '<div class="note">الحسابات والإعدادات زي ما هي. تقدر تبدأ تسجل الفرق من جديد.</div></div>' +
+      '<button class="btn" onclick="go(\'home\')">الرئيسية</button>');
+    toast('تم مسح كل البيانات');
+  };
+  const wrun = async (out) => {
+    const r = await rpc('tn_wipe_all', { p_confirm: 'حذف' });
+    if (!r || !r.ok) {
+      out.innerHTML = r && r.error === 'reauth'
+        ? '<div class="err">السيرفر محتاج دخول جديد بكلمة السر (آخر دخول عدّى ١٠ دقايق) — اقفل وخش تاني، وبعدها اضغط الزرار في أول ١٠ دقايق.</div>'
+        : '<div class="err">' + esc(errMsg(r && r.error)) + '</div>';
+      return false;
+    }
+    wdone(r);
+    return true;
+  };
+  $('weye').onclick = () => { const p = $('wpass'); p.type = p.type === 'password' ? 'text' : 'password'; };
   $('wgo').onclick = async () => {
     const out = $('wout'); out.innerHTML = '';
-    const mail = $('wmail').value.trim(), pass = $('wpass').value, word = $('wword').value.trim();
+    const mail = cleanMail($('wmail').value), pass = $('wpass').value, word = $('wword').value.trim();
     if (word !== 'حذف') { out.innerHTML = '<div class="err">اكتب كلمة «حذف» بالظبط في الخانة.</div>'; return; }
     if (!mail || !pass) { out.innerHTML = '<div class="err">اكتب الإيميل أو اسم المستخدم وكلمة السر.</div>'; return; }
     if (!confirm('آخر تأكيد: كل الفرق واللاعبين والمباريات هيتمسحوا نهائي. تكمل؟')) return;
     $('wgo').disabled = true;
+    out.innerHTML = '<div class="note">جاري التأكد…</div>';
+    let tmp = null;
     try {
-      const { data, error } = await db.auth.signInWithPassword({ email: mailOf(mail), password: pass });
-      if (error || !data || !data.user) { out.innerHTML = '<div class="err">الإيميل أو كلمة السر مش صح — مفيش أي حاجة اتغيرت.</div>'; return; }
-      if (!S.me || data.user.id !== S.me.id) {
-        await db.auth.signOut();
-        out.innerHTML = '<div class="err">البيانات دي مش لحسابك انت. مفيش حاجة اتغيرت.</div>'; return;
-      }
-      S.me = data.user;
-      const r = await rpc('tn_wipe_all', { p_confirm: 'حذف' });
-      if (!r || !r.ok) {
-        out.innerHTML = '<div class="err">' + esc(r && r.error === 'reauth' ? 'النظام محتاج تأكيد كلمة السر تاني — اضغط الزرار مرة كمان.' : errMsg(r && r.error)) + '</div>';
+      let cur = S.me;
+      try { const g = await db.auth.getUser(); if (g && g.data && g.data.user) cur = g.data.user; } catch (e) {}
+      if (!cur) { out.innerHTML = '<div class="err">مفيش جلسة مفتوحة — اقفل وادخل تاني.</div>'; return; }
+
+      /* تأكيد كلمة السر على عميل منفصل: جلسة الشاشة ما تتلمسش، والخطأ الحقيقي بيظهر */
+      tmp = freshClient();
+      const { data, error } = await tmp.auth.signInWithPassword({ email: mailOf(mail), password: pass });
+      if (error || !data || !data.user) {
+        const why = authReason(error);
+        if (why === 'wrong') {
+          out.innerHTML = '<div class="err">كلمة السر مش صح للحساب ده — مفيش أي حاجة اتغيرت. دوس على 👁 تتأكد من اللي مكتوب.</div>';
+        } else {
+          out.innerHTML = '<div class="err">مش قادر أتأكد من كلمة السر: ' + esc(why) + '</div>' +
+            '<button class="btn gh" id="wskip">كمّل من غير إعادة تأكيد</button>' +
+            '<div class="note">السيرفر لسه بيرفض المسح لو آخر دخول عدّى ١٠ دقايق، فالزرار ده مش بيتخطى الحماية.</div>';
+          $('wskip').onclick = async () => {
+            $('wskip').disabled = true;
+            try { await wrun(out); } catch (e) { out.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+          };
+        }
         return;
       }
-      S.teams = [];
-      V('<h1 class="page">تم المسح</h1><p class="sub">الدورة رجعت فاضية</p>' +
-        '<div class="card ok"><div class="chead"><div class="mark" style="background:var(--green)">✓</div>' +
-        '<div><b>كل البيانات اتمسحت</b><small>' + r.teams + ' فريق · ' + r.players + ' لاعب · ' + r.matches + ' مباراة</small></div></div>' +
-        '<div class="note">الحسابات والإعدادات زي ما هي. تقدر تبدأ تسجل الفرق من جديد.</div></div>' +
-        '<button class="btn" onclick="go(\'home\')">الرئيسية</button>');
-      toast('تم مسح كل البيانات');
+      if (data.user.id !== cur.id) {
+        out.innerHTML = '<div class="err">البيانات دي لحساب تاني مش حسابك — مفيش حاجة اتغيرت.</div>';
+        return;
+      }
+      /* دخول ناجح = السيرفر شاف تأكيد حديث. ناخد التوكن الجديد كمان عشان الجلسة تفضل مفتوحة */
+      try {
+        await db.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
+        S.me = data.user;
+      } catch (e) {}
+      await wrun(out);
     } catch (e) { out.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
-    finally { if ($('wgo')) $('wgo').disabled = false; }
+    finally {
+      if (tmp) { try { await tmp.auth.signOut(); } catch (e) {} }
+      if ($('wgo')) $('wgo').disabled = false; }
   };
 }
 
