@@ -32,7 +32,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:14px 2px 6px}
 #login{min-height:100dvh;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,#0B0F14,#121821 42%,var(--paper) 42%)}
 #boot{min-height:100dvh;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,#0B0F14,#121821 42%,var(--paper) 42%)}
 #boot .brand{display:flex;align-items:center;justify-content:center;gap:12px}
-#boot .lg-t{width:98px;height:126px;background-color:var(--ink);background-image:var(--lg-t);background-size:auto 88%;background-repeat:no-repeat;background-position:center;border-radius:16px}
+#boot .lg-t{width:86px;height:110px;background-color:var(--ink);background-image:var(--lg-t);background-size:auto 94%;background-repeat:no-repeat;background-position:center;border-radius:14px}
 #boot .lg-y{width:110px;height:110px;background-color:#fff;background-image:var(--lg-y);background-repeat:no-repeat;background-position:center;background-size:contain;border:1px solid var(--line);border-radius:50%}
 #boot .bsub{margin-top:14px;text-align:center;font-size:12px;color:var(--muted);font-weight:700}
 .lcard{width:100%;max-width:380px;background:#fff;border-radius:20px;padding:22px;box-shadow:0 12px 40px rgba(11,15,20,.18)}
@@ -43,11 +43,11 @@ label{display:block;font-size:12px;color:var(--muted);margin:14px 2px 6px}
 .lhead{flex-direction:column;align-items:center;gap:12px;margin-bottom:4px}
 .lhead .brand{display:flex;align-items:center;justify-content:center;gap:12px}
 .lhead .lg{flex:0 0 auto;background-repeat:no-repeat;background-position:center;background-size:contain}
-.lhead .lg-t{width:118px;height:152px;background-color:var(--ink);background-image:var(--lg-t);background-size:auto 88%;border-radius:18px}
+.lhead .lg-t{width:104px;height:134px;background-color:var(--ink);background-image:var(--lg-t);background-size:auto 94%;border-radius:16px}
 .lhead .lg-y{width:134px;height:134px;background-color:#fff;background-image:var(--lg-y);border:1px solid var(--line);border-radius:50%}
 .lhead .t{text-align:center}
 .lhead .t b{font-size:17px}
-@media (max-width:350px){.lhead .lg-t{width:98px;height:126px}.lhead .lg-y{width:110px;height:110px}header .lg-t{width:96px;height:118px}header .lg-y{width:84px;height:84px}}
+@media (max-width:350px){.lhead .lg-t{width:88px;height:112px}.lhead .lg-y{width:112px;height:112px}header .lg-t{width:74px;height:96px}header .lg-y{width:96px;height:96px}#boot .lg-t{width:78px;height:100px}#boot .lg-y{width:100px;height:100px}}
 .ltitle{font-size:20px;font-weight:800;margin:14px 0 4px}
 .lsub{font-size:12px;color:var(--muted);margin-bottom:6px}
 .btn{display:block;width:100%;padding:14px;border-radius:13px;background:var(--blue);color:#fff;font-weight:700;text-align:center;margin-top:16px}
@@ -63,8 +63,8 @@ header img{height:34px;object-fit:contain}
 header{padding:12px 14px 14px}
 header .brand{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 header .lg{flex:0 0 auto;background-repeat:no-repeat;background-position:center;background-size:contain}
-header .lg-t{width:112px;height:138px;background-image:var(--lg-t);background-size:auto 96%}
-header .lg-y{width:100px;height:100px;background-color:#fff;background-image:var(--lg-y);border-radius:50%}
+header .lg-t{width:88px;height:116px;background-image:var(--lg-t);background-size:contain}
+header .lg-y{width:116px;height:116px;background-color:#fff;background-image:var(--lg-y);border-radius:50%}
 header .h{font-size:14px;font-weight:800;line-height:1.3}
 header .h span{display:block;font-size:10px;color:#9FB0C4;font-weight:400}
 header .out{margin-right:auto;font-size:11px;color:#9FB0C4;border:1px solid #2A3A4C;border-radius:20px;padding:6px 10px}
@@ -165,7 +165,7 @@ select,input[type=date],input[type=time],input[type=number]{width:100%;padding:1
   .printhead{display:flex;align-items:center;justify-content:center;gap:26px;border-bottom:2px solid #0B0F14;padding-bottom:10px;margin-bottom:14px}
   .printhead .brand{display:flex;align-items:center;gap:14px;flex:0 0 auto}
   .printhead .lg{flex:0 0 auto;background-repeat:no-repeat;background-position:center;background-size:contain}
-  .printhead .lg-t{width:106px;height:142px;background-color:#0B0F14;background-image:var(--lg-t);background-size:auto 88%;border-radius:16px}
+  .printhead .lg-t{width:98px;height:126px;background-color:#0B0F14;background-image:var(--lg-t);background-size:auto 94%;border-radius:14px}
   .printhead .lg-y{width:126px;height:126px;background-image:var(--lg-y)}
   .printhead .ph-c{flex:0 1 auto;text-align:center}
   .printhead .ph-c b{display:block;font-size:16px;font-weight:800}
@@ -491,7 +491,12 @@ async function savePlayer(confirmFlag) {
       (r.warning ? '<div class="note o">اتسجل مع تحذير المادتين ٢٠ و ٢١، والقرار في سجل التعديلات.</div>' : '') +
       '<div class="cta"><button class="btn gh" onclick="go(\'check\')">فحص لاعب تاني</button></div></div>';
     $('rname').value = ''; $('rnid').value = ''; $('rinfo').innerHTML = '';
-  } catch (e) { $('rout').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+  } catch (e) {
+    const m = String(e.message || '');
+    $('rout').innerHTML = '<div class="err">' + esc(/type boolean/i.test(m)
+      ? 'إعداد في صفحة الإعدادات متخزن نص بدل true/false، وده بيمنع حفظ اللاعب. افتح المزيد ← إعدادات الدورة وصلّحه.'
+      : m) + '</div>';
+  }
 }
 
 /* ---------- teams ---------- */
@@ -531,33 +536,68 @@ async function topScorers() {
 }
 
 /* ---------- settings ---------- */
-const SET_LABELS = {
-  max_basic:'عدد اللاعبين الأساسيين', max_reserves:'عدد البدلاء', reserves_open:'تفعيل البدلاء',
-  register_locked:'قفل التسجيل', age_cutoff:'سن الكبار (القدامى)', cutoff_year:'مواليد مؤهلة للكبار',
-  age_ref_date:'تاريخ حساب السن', crossover_allowed:'لاعب الكبار يلعب مع الشباب',
-  tournament_name:'اسم الدورة'
+const SET_META = {
+  max_basic:        { l:'عدد اللاعبين الأساسيين', t:'num' },
+  max_reserves:     { l:'عدد البدلاء', t:'num' },
+  reserves_open:    { l:'تفعيل البدلاء من دور', t:'text' },
+  register_locked:  { l:'قفل التسجيل', t:'bool', on:'التسجيل مقفول', off:'التسجيل مفتوح', def:false },
+  age_cutoff:       { l:'سن الكبار (القدامى)', t:'num' },
+  cutoff_year:      { l:'مواليد مؤهلة للكبار', t:'num' },
+  age_ref_date:     { l:'تاريخ حساب السن', t:'date' },
+  crossover_allowed:{ l:'لاعب الكبار يلعب مع الشباب', t:'bool', on:'مسموح', off:'مش مسموح', def:true },
+  tournament_name:  { l:'اسم الدورة', t:'text' }
 };
+const SET_KEYS = Object.keys(SET_META);
+const boolWord = (k, v) => v ? (SET_META[k].on || 'مفتوح') : (SET_META[k].off || 'مقفول');
+
 async function settings() {
   const my = SEQ;
   S.settings = await rpc('tn_settings');
   if (my !== SEQ) return;
-  const keys = Object.keys(SET_LABELS);
-  const rows = keys.map(k => {
-    const v = S.settings[k];
-    const val = v === undefined ? '—' : typeof v === 'boolean' ? (v ? 'مفتوح' : 'مقفول') : String(v).replace(/"/g, '');
-    return '<div class="row"><span>' + SET_LABELS[k] + '</span><b>' + esc(val) + '</b></div>';
+  const bad = SET_KEYS.filter(k => SET_META[k].t === 'bool' && S.settings[k] !== undefined && typeof S.settings[k] !== 'boolean');
+  const rows = SET_KEYS.map(k => {
+    const m = SET_META[k], v = S.settings[k];
+    let val = '—', broken = false;
+    if (v !== undefined && v !== null) {
+      if (m.t === 'bool') { broken = typeof v !== 'boolean'; val = broken ? String(v) : boolWord(k, v); }
+      else val = String(v).replace(/"/g, '');
+    }
+    return '<div class="row"><span>' + m.l + '</span><b' + (broken ? ' style="color:var(--red)"' : '') + '>' + esc(val) + '</b></div>';
   }).join('');
   V('<h1 class="page">إعدادات الدورة</h1><p class="sub">الأرقام دي بتتغير من هنا — مش مكتوبة في الكود</p>' +
     '<div class="card">' + rows + '</div>' +
+    (bad.length ? '<div class="err">إعداد ' + esc(bad.map(k => SET_META[k].l).join(' و ')) + ' متخزن نص مش true/false، وده بيمنع تسجيل اللاعبين. اختاره من تحت واحفظه من جديد.' + '</div>' : '') +
     (S.role === 'admin' ? '<div class="card"><b style="font-size:14px">تعديل</b>' +
-      '<label>الإعداد</label><select id="skey">' + keys.map(k => '<option value="' + k + '">' + SET_LABELS[k] + '</option>').join('') + '</select>' +
-      '<label>القيمة الجديدة</label><input id="sval" dir="ltr">' +
+      '<label>الإعداد</label><select id="skey">' + SET_KEYS.map(k => '<option value="' + k + '">' + SET_META[k].l + '</option>').join('') + '</select>' +
+      '<label>القيمة الجديدة</label><div id="svalwrap"></div>' +
       '<button class="btn" id="ssave">حفظ التغيير</button><div id="sout"></div></div>' : '<div class="note">التعديل لمدير النظام بس.</div>'));
+
+  const drawVal = () => {
+    if (!$('skey')) return;
+    const k = $('skey').value, m = SET_META[k];
+    let cur = S.settings[k];
+    if (m.t === 'bool') {
+      const on = typeof cur === 'boolean' ? cur : !!m.def;
+      $('svalwrap').innerHTML = '<select id="sval">' +
+        '<option value="true"' + (on ? ' selected' : '') + '>' + m.on + '</option>' +
+        '<option value="false"' + (!on ? ' selected' : '') + '>' + m.off + '</option></select>';
+    } else if (m.t === 'num') {
+      $('svalwrap').innerHTML = '<input id="sval" inputmode="numeric" dir="ltr" value="' + esc(cur === undefined || cur === null ? '' : String(cur)) + '">';
+    } else if (m.t === 'date') {
+      $('svalwrap').innerHTML = '<input id="sval" type="date" dir="ltr" value="' + esc(cur === undefined || cur === null ? '' : String(cur).replace(/"/g, '')) + '">';
+    } else {
+      $('svalwrap').innerHTML = '<input id="sval" value="' + esc(cur === undefined || cur === null ? '' : String(cur).replace(/"/g, '')) + '">';
+    }
+  };
+  if ($('skey')) { $('skey').onchange = drawVal; drawVal(); }
+
   if ($('ssave')) $('ssave').onclick = async () => {
-    const k = $('skey').value; let raw = $('sval').value.trim(); let v;
-    if (raw === 'true' || raw === 'false') v = raw === 'true';
-    else if (/^-?\d+(\.\d+)?$/.test(raw)) v = Number(raw);
-    else v = raw;
+    const k = $('skey').value, m = SET_META[k], raw = $('sval').value.trim();
+    let v;
+    if (m.t === 'bool') v = raw === 'true';
+    else if (m.t === 'num') { if (!/^-?\d+(\.\d+)?$/.test(raw)) { $('sout').innerHTML = '<div class="err">اكتب رقم</div>'; return; } v = Number(raw); }
+    else if (m.t === 'date') { if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) { $('sout').innerHTML = '<div class="err">اختار تاريخ</div>'; return; } v = raw; }
+    else { if (!raw) { $('sout').innerHTML = '<div class="err">اكتب قيمة</div>'; return; } v = raw; }
     try {
       const r = await rpc('tn_set_setting', { p_key: k, p_value: v });
       if (!r.ok) { $('sout').innerHTML = '<div class="err">' + esc(errMsg(r.error)) + '</div>'; return; }
