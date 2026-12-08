@@ -175,6 +175,17 @@ select,input[type=date],input[type=time],input[type=number]{width:100%;padding:1
   .rep{border:0;padding:0;margin:0}
   .rep th,.rep td{border-color:#94A3B8}
 }
+.chip.y{background:#FEF3C7;color:#8A5A00}
+.chip.b{background:#E0EDFB;color:#1F5C8F}
+.mini.r{background:#B42318;color:#fff;border-color:#B42318}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.pbox{display:flex;align-items:center;gap:6px;margin:0;padding:8px 9px;border:1.5px solid var(--line);border-radius:10px;font-size:11.5px;color:var(--ink);background:#fff;font-weight:700}
+.pbox input{width:auto;margin:0;padding:0}
+.danger{border:1.5px solid #F3C4C4;background:#FFF7F7;border-radius:16px;padding:14px;margin-top:12px;font-size:12.5px;line-height:1.9;color:#7A1B12}
+.danger b{display:block;color:#B42318;margin-top:8px}
+.danger b:first-child{margin-top:0}
+.danger ul{margin:4px 18px 0 0;padding:0}
+.danger li{list-style:disc;font-size:12px;margin-top:2px}
 </style>
 </head>
 <body>
@@ -200,8 +211,8 @@ select,input[type=date],input[type=time],input[type=number]{width:100%;padding:1
     </div>
     <div class="ltitle">دخول النظام</div>
     <div class="lsub">بحسابك اللي عمله مدير النظام</div>
-    <label>الإيميل</label>
-    <input id="lmail" type="email" inputmode="email" autocomplete="username" dir="ltr">
+    <label>اسم المستخدم أو الإيميل</label>
+    <input id="lmail" type="text" inputmode="text" autocapitalize="off" autocomplete="username" dir="ltr">
     <label>كلمة السر</label>
     <input id="lpass" type="password" autocomplete="current-password">
     <button class="btn" id="lgo">دخول</button>
@@ -264,9 +275,52 @@ const ERR = {
   locked:'التسجيل مقفول', same_team:'نفس الفريق', duplicate_team:'الفريق موجود بالفعل',
   no_player:'اللاعب مش موجود', bad_comp:'اختار الفئة', already:'اتعمل قبل كده',
   unknown_key:'إعداد غير معروف', no_match:'المباراة مش موجودة', comp_mismatch:'الفريق مش في الفئة دي',
-  locked_match:'المباراة معتمدة — مش هينفع تتعدل', not_found:'مش موجود'
+  locked_match:'المباراة معتمدة — مش هينفع تتعدل', not_found:'مش موجود',
+  deleted:'اللاعب ده متشطب قبل كده', bad_username:'اسم المستخدم مش صح (حروف إنجليزي وأرقام، ٣ على الأقل)',
+  short_pass:'كلمة السر قصيرة (٦ حروف على الأقل)', user_exists:'اسم المستخدم محجوز، اختار غيره',
+  no_user:'المستخدم مش موجود', self:'مش هينفع تحذف حسابك انت', reauth:'لازم تأكيد كلمة السر من جديد'
 };
 const errMsg = (e) => ERR[e] || e || 'حصل خطأ';
+
+/* ---------- الصلاحيات ---------- */
+const PERMS = [
+  ['register','تسجيل لاعبين'],
+  ['teams','الفرق واللاعبين'],
+  ['match_new','تسجيل مباراة'],
+  ['match_edit','تعديل واعتماد مباراة'],
+  ['player_delete','حذف لاعب'],
+  ['match_delete','حذف مباراة'],
+  ['print','طباعة وتقارير'],
+  ['settings','إعدادات الدورة'],
+  ['users','إدارة المستخدمين'],
+  ['audit','سجل التعديلات']
+];
+const PLABEL = {}; PERMS.forEach(function (x) { PLABEL[x[0]] = x[1]; });
+const NAVPERM = { check:'register', register:'register', settings:'settings', audit:'audit', users:'users' };
+const can = (p) => !!(S.perm && (S.perm.role === 'admin' || (S.perm.perms || []).indexOf(p) >= 0));
+const isAdmin = () => !!(S.perm && S.perm.role === 'admin');
+const ROLE_AR = { admin:'مدير النظام', editor:'مشرف', viewer:'مطّلع', none:'بدون صلاحية' };
+const mailOf = (v) => { const t = String(v || '').trim(); return t.indexOf('@') >= 0 ? t : t.toLowerCase() + '@tn28.local'; };
+async function loadMe() {
+  try { S.perm = await rpc('tn_me'); S.role = (S.perm && S.perm.role) || 'none'; return; }
+  catch (e) {
+    /* قاعدة البيانات لسه من غير سكريبت المرحلة ٨: نكمل بالدور القديم بدل ما الشاشة تقف */
+    if (!/could not find|does not exist|PGRST202|schema cache/i.test(String((e && e.message) || ''))) throw e;
+    S.role = await rpc('tn_role');
+    S.perm = { role: S.role, name: '', perms: S.role === 'admin' ? PERMS.map(x => x[0])
+      : S.role === 'editor' ? ['register','teams','match_new','match_edit','player_delete','match_delete','print','audit'] : [] };
+  }
+}
+function paintNav() {
+  let n = 0;
+  document.querySelectorAll('#nav button').forEach(b => {
+    const p = NAVPERM[b.dataset.go];
+    const hide = !!(p && !can(p));
+    b.classList.toggle('hide', hide);
+    if (!hide) n++;
+  });
+  $('nav').style.gridTemplateColumns = 'repeat(' + n + ',1fr)';
+}
 
 /* ---------- boot ---------- */
 const VIEWS = ['boot', 'login', 'app'];
@@ -279,7 +333,7 @@ db.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_OUT') show('login'); })
 $('lgo').onclick = async () => {
   $('lerr').classList.add('hide');
   $('lgo').disabled = true;
-  const { data, error } = await db.auth.signInWithPassword({ email: $('lmail').value.trim(), password: $('lpass').value });
+  const { data, error } = await db.auth.signInWithPassword({ email: mailOf($('lmail').value), password: $('lpass').value });
   $('lgo').disabled = false;
   if (error) { $('lerr').textContent = 'الإيميل أو كلمة السر مش صح'; $('lerr').classList.remove('hide'); return; }
   show('boot');
@@ -298,12 +352,12 @@ $('logout').onclick = async () => { await db.auth.signOut(); location.reload(); 
 async function boot(user) {
   try {
     S.me = user || null;
-    try { S.role = await rpc('tn_role'); }
+    try { await loadMe(); }
     catch (e) {
       if (!isAuthErr(e)) throw e;
       const { data } = await db.auth.refreshSession();   /* expired access token: renew once, then retry */
       if (!data || !data.session) { show('login'); return; }
-      S.me = data.session.user; S.role = await rpc('tn_role');
+      S.me = data.session.user; await loadMe();
     }
     if (S.role === 'none') {
       show('login');
@@ -313,6 +367,7 @@ async function boot(user) {
     S.settings = await rpc('tn_settings');
     S.teams = await rpc('tn_teams_list');
     show('app');
+    paintNav();
     go('home');
   } catch (e) {
     /* the session is valid but a data call failed: stay in the app with a retry, never bounce to login */
@@ -326,8 +381,13 @@ async function boot(user) {
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.go));
 function go(name) {
   SEQ++;
+  if (NAVPERM[name] && !can(NAVPERM[name])) {
+    document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === 'home'));
+    V('<h1 class="page">مش مسموح</h1><p class="sub">الحساب ده مش معاه صلاحية الشاشة دي.</p>');
+    return;
+  }
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === name));
-  ({ home, check, register, match, more, teams, top: topScorers, settings, audit }[name] || home)();
+  ({ home, check, register, match, more, teams, top: topScorers, settings, audit, team, users }[name] || home)();
   window.scrollTo(0, 0);
 }
 const V = (html) => { $('view').innerHTML = html; };
@@ -353,8 +413,8 @@ async function home() {
       '<div class="card"><div class="chead"><div class="mark" style="background:var(--purple)">⏸</div>' +
       '<div><b>الموقوفون</b><small>' + (bans && bans.length ? bans.length + ' لاعب ممنوع من المباراة الجاية' : 'مفيش حد موقوف') + '</small></div></div>' +
       ((bans && bans.length) ? '<div class="rows">' + banRows + '</div>' : '') + '</div>' +
-      '<div class="cta" style="margin-top:14px"><button class="btn" onclick="go(\'check\')">فحص رقم قومي</button>' +
-      '<button class="btn or" onclick="go(\'register\')">تسجيل لاعب</button></div>');
+      (can('register') ? '<div class="cta" style="margin-top:14px"><button class="btn" onclick="go(\'check\')">فحص رقم قومي</button>' +
+      '<button class="btn or" onclick="go(\'register\')">تسجيل لاعب</button></div>' : ''));
   } catch (e) { V('<h1 class="page">لوحة التحكم</h1><div class="err">' + esc(e.message) + '</div>'); }
 }
 
@@ -484,6 +544,13 @@ async function savePlayer(confirmFlag) {
       if (!confirm('تعارض بين المادتين ٢٠ و ٢١:\n' + (w.clause20 || '') + '\n' + (w.clause21 || '') + '\n\nتكمل؟ القرار بيتسجل باسمك.')) return;
       r = await rpc('tn_register', { p_nid: nid, p_name: name, p_team: Number(team), p_reserve: res, p_confirm: true });
     }
+    if (r.ok === false && r.error === 'deleted') {
+      $('rout').innerHTML = '<div class="card"><div class="chead"><div class="mark" style="background:var(--orange)">!</div>' +
+        '<div><b>اللاعب ده متشطب قبل كده</b><small>' + esc(r.name || '') + ' — ' + esc(teamName(r.team_id)) + '</small></div></div>' +
+        (can('player_delete') ? '<button class="btn" onclick="restoreFromReg(' + r.player_id + ')">رجّعه للفريق</button>'
+          : '<div class="note">محتاج صلاحية حذف لاعب عشان ترجعه.</div>') + '</div>';
+      return;
+    }
     if (!r.ok) { $('rout').innerHTML = '<div class="err">' + esc(errMsg(r.error)) + '</div>'; return; }
     S.teams = await rpc('tn_teams_list');
     $('rout').innerHTML = '<div class="card ok"><div class="chead"><div class="mark" style="background:var(--green)">✓</div>' +
@@ -506,11 +573,11 @@ async function teams() {
   S.teams = await rpc('tn_teams_list');
   if (my !== SEQ) return;
   const rows = S.teams.map(t =>
-    '<div class="li"><div><b>' + esc(t.name) + '</b><small>' + esc(t.competition) + ' — أساسي ' + t.basic + '/12 · بدلاء ' + t.reserves + '/2</small></div>' +
+    '<div class="li" onclick="goTeam(' + t.id + ')" style="cursor:pointer"><div style="flex:1"><b>' + esc(t.name) + '</b><small>' + esc(t.competition) + ' — أساسي ' + t.basic + '/12 · بدلاء ' + t.reserves + '/2</small></div>' +
     '<div class="l">' + (t.status === 'مستمر' ? '<span class="chip g">مستمر</span>' : '<span class="chip r">' + esc(t.status) + '</span>') + '</div></div>').join('');
   V('<h1 class="page">الفرق</h1><p class="sub">' + S.teams.length + ' فريق — الحد ١٢ أساسي + ٢ بدلاء</p>' +
     '<div class="list">' + (rows || '<div class="li">مفيش فرق لسه</div>') + '</div>' +
-    (S.role === 'admin' || S.role === 'editor' ?
+    (can('teams') ?
       '<div class="card"><b style="font-size:14px">إضافة فريق</b>' +
       '<label>اسم الفريق</label><input id="tname">' +
       '<label>الفئة</label><select id="tcomp"><option>شباب</option><option>كبار</option></select>' +
@@ -567,7 +634,7 @@ async function settings() {
   V('<h1 class="page">إعدادات الدورة</h1><p class="sub">الأرقام دي بتتغير من هنا — مش مكتوبة في الكود</p>' +
     '<div class="card">' + rows + '</div>' +
     (bad.length ? '<div class="err">إعداد ' + esc(bad.map(k => SET_META[k].l).join(' و ')) + ' متخزن نص مش true/false، وده بيمنع تسجيل اللاعبين. اختاره من تحت واحفظه من جديد.' + '</div>' : '') +
-    (S.role === 'admin' ? '<div class="card"><b style="font-size:14px">تعديل</b>' +
+    (can('settings') ? '<div class="card"><b style="font-size:14px">تعديل</b>' +
       '<label>الإعداد</label><select id="skey">' + SET_KEYS.map(k => '<option value="' + k + '">' + SET_META[k].l + '</option>').join('') + '</select>' +
       '<label>القيمة الجديدة</label><div id="svalwrap"></div>' +
       '<button class="btn" id="ssave">حفظ التغيير</button><div id="sout"></div></div>' : '<div class="note">التعديل لمدير النظام بس.</div>'));
@@ -619,13 +686,260 @@ async function audit() {
 
 /* ---------- more ---------- */
 function more() {
-  V('<h1 class="page">المزيد</h1><p class="sub">حسابك: ' + esc(S.role === 'admin' ? 'مدير النظام' : S.role === 'editor' ? 'مشرف' : 'مطّلع') + '</p>' +
-    '<div class="list">' +
-    '<div class="li" onclick="go(\'teams\')" style="cursor:pointer"><b>الفرق</b><div class="l">›</div></div>' +
-    '<div class="li" onclick="go(\'top\')" style="cursor:pointer"><b>الهدافون</b><div class="l">›</div></div>' +
-    '<div class="li" onclick="go(\'settings\')" style="cursor:pointer"><b>إعدادات الدورة</b><div class="l">›</div></div>' +
-    '<div class="li" onclick="go(\'audit\')" style="cursor:pointer"><b>سجل التعديلات</b><div class="l">›</div></div>' +
-    '</div>');
+  const row = (fn, label, sub) => '<div class="li" onclick="' + fn + '" style="cursor:pointer"><div style="flex:1"><b>' + label + '</b><small>' + sub + '</small></div><div class="l">›</div></div>';
+  const rows = [];
+  rows.push(row("go('teams')", 'الفرق', 'ملف كل فريق واللاعبين'));
+  rows.push(row("go('top')", 'الهدافون', 'من المباريات المعتمدة'));
+  if (can('settings')) rows.push(row("go('settings')", 'إعدادات الدورة', 'الحدود والمواد'));
+  if (can('audit')) rows.push(row("go('audit')", 'سجل التعديلات', 'مين عمل إيه وامتى'));
+  if (can('users')) rows.push(row("go('users')", 'المستخدمون', 'حسابات وصلاحيات'));
+  if (isAdmin()) rows.push('<div class="li" onclick="wipeScreen()" style="cursor:pointer"><div style="flex:1"><b style="color:#B42318">مسح كل البيانات</b><small>يرجع الدورة فاضية — خطر</small></div><div class="l">›</div></div>');
+  V('<h1 class="page">المزيد</h1><p class="sub">' + esc((S.perm && S.perm.name) || '') + ' — ' + esc(ROLE_AR[S.role] || S.role) + '</p>' +
+    '<div class="list">' + rows.join('') + '</div>');
+}
+
+/* ---------- ملف الفريق ---------- */
+let TEAMID = null, SQ = [];
+function goTeam(id) { TEAMID = id; go('team'); }
+async function team() {
+  const my = SEQ;
+  V('<h1 class="page">ملف الفريق</h1><p class="sub">تحميل…</p>');
+  let sq;
+  try { sq = await rpc('tn_squad', { p_team: TEAMID }); }
+  catch (e) { if (my === SEQ) V('<h1 class="page">ملف الفريق</h1><div class="err">' + esc(e.message) + '</div>'); return; }
+  if (my !== SEQ) return;
+  SQ = sq || [];
+  const t = (S.teams || []).find(x => String(x.id) === String(TEAMID)) || {};
+  const live = SQ.filter(p => p.status !== 'مشطوب');
+  const gone = SQ.filter(p => p.status === 'مشطوب');
+  const row = (p) => '<div class="li"><b class="num" style="width:24px;color:var(--muted)">' + p.slot + '</b>' +
+    '<div style="flex:1"><b>' + esc(p.name) + '</b><small>' + (p.is_reserve ? 'بديل' : 'أساسي') +
+      (p.age != null ? ' · ' + p.age + ' سنة' : '') +
+      (p.masked ? ' · <span dir="ltr" style="unicode-bidi:isolate;display:inline-block">' + esc(p.masked) + '</span>' : '') +
+      (p.status && p.status !== 'مقيد' ? ' · ' + esc(p.status) : '') + '</small></div>' +
+    '<div class="l" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end">' +
+      (p.goals ? '<span class="chip g">' + p.goals + ' هدف</span>' : '') +
+      (p.yellow ? '<span class="chip y">' + p.yellow + ' إنذار</span>' : '') +
+      (p.red ? '<span class="chip r">' + p.red + ' طرد</span>' : '') +
+      (p.ban ? '<span class="chip p">إيقاف ' + p.ban + '</span>' : '') +
+      (can('player_delete') ? '<button class="mini r" onclick="delPlayer(' + p.id + ')">حذف</button>' : '') +
+    '</div></div>';
+  const goneRow = (p) => '<div class="li"><div style="flex:1"><b style="text-decoration:line-through;color:var(--muted)">' + esc(p.name) + '</b>' +
+    '<small>متشطب' + (p.is_reserve ? ' · بديل' : '') + '</small></div>' +
+    '<button class="mini" onclick="restorePlayer(' + p.id + ')">رجّعه</button></div>';
+  V('<h1 class="page">' + esc(t.name || 'ملف الفريق') + '</h1>' +
+    '<p class="sub">' + esc(t.competition || '') + ' — ' + live.length + ' لاعب' + (t.status && t.status !== 'مستمر' ? ' · ' + esc(t.status) : '') + '</p>' +
+    '<div class="list">' + (live.length ? live.map(row).join('') : '<div class="li">مفيش لاعبين في الفريق</div>') + '</div>' +
+    (gone.length ? '<div class="card"><b style="font-size:14px">المشطوبون (' + gone.length + ')</b>' +
+      '<div class="note">دول مش محسوبين في الفريق ولا في الإحصائيات. تقدر ترجعهم طالما فيه مكان.</div>' +
+      '<div class="rows">' + gone.map(goneRow).join('') + '</div></div>' : '') +
+    '<button class="btn gh" onclick="go(\'teams\')">رجوع للفرق</button>');
+}
+async function delPlayer(id) {
+  const p = SQ.find(x => x.id === id) || {};
+  const why = prompt('حذف ' + (p.name || 'اللاعب') + ' من الفريق؟\nهيتشال من قائمة الفريق ومن الإحصائيات.\n\nاكتب السبب (اختياري):');
+  if (why === null) return;
+  try {
+    const r = await rpc('tn_player_del', { p_id: id, p_reason: (why || '').trim() || null });
+    if (!r.ok) return toast(errMsg(r.error));
+    toast('تم حذف ' + (r.name || 'اللاعب'));
+    S.teams = await rpc('tn_teams_list');
+    team();
+  } catch (e) { toast(e.message); }
+}
+async function restorePlayer(id, quiet) {
+  try {
+    const r = await rpc('tn_player_restore', { p_id: id });
+    if (!r.ok) return toast(errMsg(r.error));
+    toast('رجع للفريق');
+    if (!quiet) { S.teams = await rpc('tn_teams_list'); team(); }
+  } catch (e) { toast(e.message); }
+}
+async function restoreFromReg(id) { await restorePlayer(id, 1); go('register'); }
+
+/* ---------- حذف مباراة ---------- */
+async function delMatch(id) {
+  const why = prompt('حذف المباراة؟\nهتتشال من الترتيب والهدافين والإحصائيات، وأي إيقاف جاي منها بيتشال.\n\nاكتب السبب (اختياري):');
+  if (why === null) return;
+  try {
+    const r = await rpc('tn_match_del', { p_id: id, p_reason: (why || '').trim() || null });
+    if (!r.ok) return toast(errMsg(r.error));
+    toast('تم حذف المباراة');
+    loadMatches();
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- المستخدمون ---------- */
+function permBoxes(id, sel) {
+  sel = sel || [];
+  return '<div class="pgrid" id="' + id + '">' + PERMS.map(x =>
+    '<label class="pbox"><input type="checkbox" value="' + x[0] + '"' + (sel.indexOf(x[0]) >= 0 ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') + '</div>';
+}
+function readPerms(id) {
+  return Array.prototype.slice.call(document.querySelectorAll('#' + id + ' input[type=checkbox]')).filter(x => x.checked).map(x => x.value);
+}
+async function users() {
+  const my = SEQ;
+  V('<h1 class="page">المستخدمون</h1><p class="sub">تحميل…</p>');
+  let us;
+  try { us = await rpc('tn_users_list'); }
+  catch (e) { if (my === SEQ) V('<h1 class="page">المستخدمون</h1><div class="err">' + esc(e.message) + '</div>'); return; }
+  if (my !== SEQ) return;
+  S.users = us || [];
+  const rows = S.users.map(u => {
+    const p = (u.perms || []).map(k => PLABEL[k] || k).join(' · ');
+    return '<div class="li" onclick="userEdit(\'' + u.user_id + '\')" style="cursor:pointer">' +
+      '<div style="flex:1"><b>' + esc(u.full_name || u.username) + '</b>' +
+      '<small dir="ltr" style="display:block;text-align:right">' + esc(u.username) + '</small>' +
+      '<small>' + (u.role === 'admin' ? 'كل الصلاحيات (مدير النظام)' : (p || 'بدون صلاحيات')) + '</small></div>' +
+      '<div class="l">›</div></div>';
+  }).join('');
+  V('<h1 class="page">المستخدمون</h1><p class="sub">كل واحد بيدخل باسمه وكلمة السر، وانت اللي بتحدد يشوف ويعمل إيه</p>' +
+    '<div class="list">' + (rows || '<div class="li">مفيش مستخدمين لسه</div>') + '</div>' +
+    '<div class="card"><b style="font-size:14px">مستخدم جديد</b>' +
+    '<label>اسم المستخدم (إنجليزي وأرقام، من ٣ لـ ٢٤)</label><input id="uname" dir="ltr" autocapitalize="off" autocomplete="off" placeholder="ahmed">' +
+    '<label>الاسم الكامل</label><input id="ufull" placeholder="أحمد محمد">' +
+    '<label>كلمة السر (٦ حروف على الأقل)</label><input id="upass" dir="ltr" autocomplete="new-password">' +
+    '<label>الصلاحيات</label>' + permBoxes('unew', []) +
+    '<button class="btn" id="unewbtn">إنشاء المستخدم</button><div id="uout"></div></div>');
+  $('unewbtn').onclick = async () => {
+    const out = $('uout'); out.innerHTML = '';
+    const un = $('uname').value.trim().toLowerCase(), fn = $('ufull').value.trim(), pw = $('upass').value;
+    if (!/^[a-z0-9_.]{3,24}$/.test(un)) { out.innerHTML = '<div class="err">اسم المستخدم لازم حروف إنجليزي صغيرة وأرقام، من ٣ لـ ٢٤.</div>'; return; }
+    if (pw.length < 6) { out.innerHTML = '<div class="err">كلمة السر ٦ حروف على الأقل.</div>'; return; }
+    $('unewbtn').disabled = true;
+    try {
+      const r = await rpc('tn_user_new', { p_username: un, p_password: pw, p_full_name: fn, p_perms: readPerms('unew') });
+      if (!r.ok) { out.innerHTML = '<div class="err">' + esc(errMsg(r.error)) + '</div>'; return; }
+      out.innerHTML = '<div class="card ok"><div class="chead"><div class="mark" style="background:var(--green)">✓</div>' +
+        '<div><b>اتعمل الحساب</b><small>بلّغه بالبيانات دي مرة واحدة</small></div></div>' +
+        '<div class="row"><span>اسم المستخدم</span><b dir="ltr">' + esc(un) + '</b></div>' +
+        '<div class="row"><span>كلمة السر</span><b dir="ltr">' + esc(pw) + '</b></div>' +
+        '<div class="note">بيدخل من شاشة الدخول بنفس اسم المستخدم وكلمة السر. تقدر تغير الاتنين في أي وقت من هنا.</div></div>';
+      toast('تم إنشاء ' + un);
+      const u2 = await rpc('tn_users_list');
+      S.users = u2 || [];
+      $('uname').value = ''; $('ufull').value = ''; $('upass').value = '';
+      document.querySelectorAll('#unew input[type=checkbox]').forEach(x => x.checked = false);
+    } catch (e) { out.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+    finally { if ($('unewbtn')) $('unewbtn').disabled = false; }
+  };
+}
+function userEdit(uid) {
+  const u = (S.users || []).find(x => x.user_id === uid);
+  if (!u) return users();
+  SEQ++;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.remove('on'));
+  const isAdminU = u.role === 'admin';
+  V('<h1 class="page">' + esc(u.full_name || u.username) + '</h1><p class="sub" dir="ltr">' + esc(u.username) + '</p>' +
+    '<div class="card"><label>الاسم الكامل</label><input id="efull" value="' + esc(u.full_name || '') + '">' +
+    '<label>الصلاحيات</label>' +
+    (isAdminU ? '<div class="note">الحساب ده مدير نظام — معاه كل الصلاحيات دايماً.</div>' : permBoxes('eedit', u.perms || [])) +
+    '<button class="btn" id="esave">حفظ التغييرات</button><div id="eout"></div></div>' +
+    '<div class="card"><b style="font-size:14px">كلمة سر جديدة</b>' +
+    '<label>كلمة السر الجديدة</label><input id="epass" dir="ltr" autocomplete="new-password">' +
+    '<button class="btn gh" id="epassbtn">تغيير كلمة السر</button><div id="pout"></div></div>' +
+    (isAdminU ? '' : '<div class="card" style="border-color:#F3C4C4;background:#FFF7F7"><b style="font-size:14px;color:#B42318">حذف الحساب</b>' +
+      '<div class="note" style="background:#fff;color:#B42318">الحساب بيقفل نهائي. اللي عمله في سجل التعديلات بيفضل باسمه.</div>' +
+      '<button class="btn" style="background:#B42318" id="edel">حذف الحساب</button></div>') +
+    '<button class="btn gh" onclick="users()">رجوع</button>');
+  if ($('esave')) $('esave').onclick = async () => {
+    const out = $('eout'); out.innerHTML = '';
+    try {
+      const r = await rpc('tn_user_set', { p_user_id: uid, p_full_name: $('efull').value.trim(), p_perms: isAdminU ? [] : readPerms('eedit') });
+      if (!r.ok) { out.innerHTML = '<div class="err">' + esc(errMsg(r.error)) + '</div>'; return; }
+      toast('تم الحفظ'); users();
+    } catch (e) { out.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+  };
+  if ($('epassbtn')) $('epassbtn').onclick = async () => {
+    const out = $('pout'); out.innerHTML = '';
+    const pw = $('epass').value;
+    if (pw.length < 6) { out.innerHTML = '<div class="err">كلمة السر ٦ حروف على الأقل.</div>'; return; }
+    try {
+      const r = await rpc('tn_user_pass', { p_user_id: uid, p_password: pw });
+      if (!r.ok) { out.innerHTML = '<div class="err">' + esc(errMsg(r.error)) + '</div>'; return; }
+      $('epass').value = '';
+      out.innerHTML = '<div class="note">اتغيرت. بلّغه بكلمة السر الجديدة.</div>';
+    } catch (e) { out.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+  };
+  if ($('edel')) $('edel').onclick = async () => {
+    if (!confirm('حذف حساب ' + (u.full_name || u.username) + ' نهائي؟')) return;
+    try {
+      const r = await rpc('tn_user_del', { p_user_id: uid });
+      if (!r.ok) return toast(errMsg(r.error));
+      toast('اتحذف'); users();
+    } catch (e) { toast(e.message); }
+  };
+}
+
+/* ---------- مسح كل البيانات ---------- */
+function wipeScreen() {
+  SEQ++;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.remove('on'));
+  V('<h1 class="page">مسح كل البيانات</h1><p class="sub">ترجع الدورة زي أول يوم — فاضية</p>' +
+    '<div class="danger"><b>اللي هيتمسح نهائي:</b><ul>' +
+      '<li>كل الفرق واللاعبين المسجلين</li>' +
+      '<li>كل المباريات وكل أحداثها (أهداف، إنذارات، طرد)</li>' +
+      '<li>الانتقالات والإيقافات</li>' +
+      '<li>صور تقارير المباريات المرفوعة</li>' +
+      '<li>سجل التعديلات كله</li></ul>' +
+      '<b>اللي هيفضل زي ما هو:</b><ul>' +
+      '<li>حسابات الدخول وصلاحياتها</li>' +
+      '<li>إعدادات الدورة (الحدود، المواد، اسم الدورة)</li></ul>' +
+      '<b>بعد المسح مفيش رجوع — إلا من النسخة الاحتياطية.</b></div>' +
+    '<div class="card"><b style="font-size:14px">١) نسخة احتياطية</b>' +
+      '<div class="note">ملف JSON فيه كل اللي مسجل (الرقم القومي فيه مموّه). نزّله قبل أي حاجة.</div>' +
+      '<button class="btn gh" id="bk">تنزيل نسخة احتياطية</button><div id="bkout"></div></div>' +
+    '<div class="card" style="border-color:#F3C4C4"><b style="font-size:14px;color:#B42318">٢) تأكيد بكلمة السر</b>' +
+      '<label>الإيميل أو اسم المستخدم</label><input id="wmail" dir="ltr" autocapitalize="off" autocomplete="off">' +
+      '<label>كلمة السر</label><input id="wpass" type="password" dir="ltr" autocomplete="current-password">' +
+      '<label>اكتب كلمة «حذف» في الخانة دي</label><input id="wword" dir="ltr" placeholder="حذف">' +
+      '<button class="btn" style="background:#B42318" id="wgo">امسح كل البيانات نهائي</button><div id="wout"></div></div>' +
+    '<button class="btn gh" onclick="go(\'more\')">رجوع</button>');
+  $('bk').onclick = async () => {
+    const out = $('bkout'); out.innerHTML = 'جاري التجهيز…';
+    try {
+      const r = await rpc('tn_export');
+      if (!r || !r.ok) { out.innerHTML = '<div class="err">' + esc(errMsg(r && r.error)) + '</div>'; return; }
+      const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ramadan28-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      out.innerHTML = '<div class="note">الملف نزل على جهازك باسم ' + esc(a.download) + '</div>';
+    } catch (e) { out.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+  };
+  $('wgo').onclick = async () => {
+    const out = $('wout'); out.innerHTML = '';
+    const mail = $('wmail').value.trim(), pass = $('wpass').value, word = $('wword').value.trim();
+    if (word !== 'حذف') { out.innerHTML = '<div class="err">اكتب كلمة «حذف» بالظبط في الخانة.</div>'; return; }
+    if (!mail || !pass) { out.innerHTML = '<div class="err">اكتب الإيميل أو اسم المستخدم وكلمة السر.</div>'; return; }
+    if (!confirm('آخر تأكيد: كل الفرق واللاعبين والمباريات هيتمسحوا نهائي. تكمل؟')) return;
+    $('wgo').disabled = true;
+    try {
+      const { data, error } = await db.auth.signInWithPassword({ email: mailOf(mail), password: pass });
+      if (error || !data || !data.user) { out.innerHTML = '<div class="err">الإيميل أو كلمة السر مش صح — مفيش أي حاجة اتغيرت.</div>'; return; }
+      if (!S.me || data.user.id !== S.me.id) {
+        await db.auth.signOut();
+        out.innerHTML = '<div class="err">البيانات دي مش لحسابك انت. مفيش حاجة اتغيرت.</div>'; return;
+      }
+      S.me = data.user;
+      const r = await rpc('tn_wipe_all', { p_confirm: 'حذف' });
+      if (!r || !r.ok) {
+        out.innerHTML = '<div class="err">' + esc(r && r.error === 'reauth' ? 'النظام محتاج تأكيد كلمة السر تاني — اضغط الزرار مرة كمان.' : errMsg(r && r.error)) + '</div>';
+        return;
+      }
+      S.teams = [];
+      V('<h1 class="page">تم المسح</h1><p class="sub">الدورة رجعت فاضية</p>' +
+        '<div class="card ok"><div class="chead"><div class="mark" style="background:var(--green)">✓</div>' +
+        '<div><b>كل البيانات اتمسحت</b><small>' + r.teams + ' فريق · ' + r.players + ' لاعب · ' + r.matches + ' مباراة</small></div></div>' +
+        '<div class="note">الحسابات والإعدادات زي ما هي. تقدر تبدأ تسجل الفرق من جديد.</div></div>' +
+        '<button class="btn" onclick="go(\'home\')">الرئيسية</button>');
+      toast('تم مسح كل البيانات');
+    } catch (e) { out.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+    finally { if ($('wgo')) $('wgo').disabled = false; }
+  };
 }
 
 /* ---------- matches ---------- */
@@ -634,7 +948,7 @@ const teamName = (id) => { const t = S.teams.find(x => String(x.id) === String(i
 
 function match() {
   V('<h1 class="page">المباريات</h1><p class="sub">النتيجة والهدافين — الاعتماد بيحسب الهدافين والإيقافات</p>' +
-    (S.role === 'viewer' ? '' : '<button class="btn" onclick="newMatch()">+ تسجيل مباراة</button>') +
+    (can('match_new') ? '<button class="btn" onclick="newMatch()">+ تسجيل مباراة</button>' : '') +
     '<div id="mlist" style="margin-top:4px">تحميل…</div>');
   loadMatches();
 }
@@ -651,11 +965,12 @@ async function loadMatches() {
           '<b>' + esc(m.team_a) + ' × ' + esc(m.team_b) + '</b>' +
           '<b class="num" style="font-size:16px">' + m.goals_a + ' - ' + m.goals_b + '</b></div>' +
         '<div style="flex:1 1 100%;display:flex;gap:6px;align-items:center;font-size:11px;color:#64748B">' +
-          '<span>' + esc(m.competition) + '</span><span>·</span><span class="num">' + dmy(m.played_on) + '</span>' +
+          '<span>' + esc(m.competition) + '</span><span>·</span><span class="num" style="white-space:nowrap">' + dmy(m.played_on) + '</span>' +
           '<span class="chip ' + (draft ? 'o' : 'g') + '">' + esc(m.status) + '</span>' +
           '<span style="flex:1"></span>' +
-          (draft && S.role === 'admin' ? '<button class="mini ok" onclick="approveMatch(' + m.id + ')">اعتماد</button>' : '') +
-          '<button class="mini" onclick="openReport(' + m.id + ')">تقرير</button>' +
+          (draft && can('match_edit') ? '<button class="mini ok" onclick="approveMatch(' + m.id + ')">اعتماد</button>' : '') +
+          (can('match_delete') ? '<button class="mini r" onclick="delMatch(' + m.id + ')">حذف</button>' : '') +
+          (can('print') ? '<button class="mini" onclick="openReport(' + m.id + ')">تقرير</button>' : '') +
         '</div></div>';
     }).join('') + '</div>';
   } catch (e) { if (my === SEQ && $('mlist')) $('mlist').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
@@ -798,6 +1113,9 @@ async function openReport(id) {
   } catch (e) { V('<h1 class="page">تقرير المباراة</h1><div class="err">' + esc(e.message) + '</div>'); }
 }
 window.go = go; window.prefill = prefill; window.doTransfer = doTransfer;
+window.goTeam = goTeam; window.delPlayer = delPlayer; window.restorePlayer = restorePlayer;
+window.restoreFromReg = restoreFromReg; window.delMatch = delMatch; window.userEdit = userEdit;
+window.users = users; window.wipeScreen = wipeScreen;
 </script>
 </body>
 </html>
