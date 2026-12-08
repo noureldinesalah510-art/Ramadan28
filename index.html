@@ -1,0 +1,688 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0F14">
+<title>الدورة الرمضانية ٢٨ — مركز شباب الحرمين</title>
+<style>
+:root{
+ --blue:#1366AC; --blue-d:#0E4C80; --blue-s:#E7F0F9;
+ --yellow:#FFC629; --yellow-s:#FFF4CE;
+ --orange:#EF9A09; --orange-s:#FDEFD6;
+ --ink:#0B0F14; --paper:#F3F6FA; --line:#E3E9F1; --muted:#64748B;
+ --green:#15803D; --green-s:#E6F4EA; --red:#C62828; --red-s:#FCE9E9;
+ --purple:#6D28D9; --purple-s:#F1E9FD;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:"Noto Kufi Arabic",system-ui,sans-serif;background:var(--paper);color:var(--ink);font-size:14px}
+.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:embed}
+button{font-family:inherit;font-size:14px;border:0;background:none;cursor:pointer;color:inherit}
+input,select{font-family:inherit;font-size:15px;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:13px 14px;background:#fff;color:var(--ink)}
+input:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(19,102,172,.10)}
+label{display:block;font-size:12px;color:var(--muted);margin:14px 2px 6px}
+.hide{display:none!important}
+
+/* login */
+#login{min-height:100dvh;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,#0B0F14,#121821 42%,var(--paper) 42%)}
+.lcard{width:100%;max-width:380px;background:#fff;border-radius:20px;padding:22px;box-shadow:0 12px 40px rgba(11,15,20,.18)}
+.lhead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.lhead img{width:44px;height:44px;object-fit:contain;border-radius:10px;background:#fff}
+.lhead .t b{display:block;font-size:15px;font-weight:800}
+.lhead .t span{font-size:11px;color:var(--muted)}
+.ltitle{font-size:20px;font-weight:800;margin:14px 0 4px}
+.lsub{font-size:12px;color:var(--muted);margin-bottom:6px}
+.btn{display:block;width:100%;padding:14px;border-radius:13px;background:var(--blue);color:#fff;font-weight:700;text-align:center;margin-top:16px}
+.btn:disabled{opacity:.6}
+.btn.gh{background:#fff;color:var(--blue);border:1.5px solid var(--blue)}
+.btn.or{background:var(--orange);color:#3A2200}
+.btn.sm{padding:10px;font-size:13px;margin-top:0}
+.err{background:var(--red-s);color:var(--red);border-radius:10px;padding:10px 12px;font-size:12px;margin-top:12px}
+
+/* shell */
+header{position:sticky;top:0;z-index:20;background:var(--ink);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px}
+header img{height:34px;object-fit:contain}
+header .h{font-size:14px;font-weight:800;line-height:1.3}
+header .h span{display:block;font-size:10px;color:#9FB0C4;font-weight:400}
+header .out{margin-right:auto;font-size:11px;color:#9FB0C4;border:1px solid #2A3A4C;border-radius:20px;padding:6px 10px}
+main{padding:14px 14px 92px;max-width:640px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;height:64px;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;z-index:30;padding-bottom:env(safe-area-inset-bottom)}
+nav button{font-size:10.5px;color:#8496A8;display:flex;flex-direction:column;align-items:center;gap:3px;height:64px;justify-content:center}
+nav button.on{color:var(--blue);font-weight:700}
+nav button i{font-style:normal;font-size:17px;line-height:1}
+
+h1.page{font-size:19px;font-weight:800;margin:4px 0 2px}
+p.sub{font-size:12px;color:var(--muted);margin-bottom:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.card.ok{border-color:#BFE3C8;background:linear-gradient(180deg,#F4FBF6,#fff)}
+.card.warn{border-color:#F4D5A6;background:linear-gradient(180deg,#FFF9EF,#fff)}
+.card.bad{border-color:#F3C6C6;background:linear-gradient(180deg,#FEF5F5,#fff)}
+.card.stop{border-color:#DCD0F7;background:linear-gradient(180deg,#F9F6FE,#fff)}
+.chead{display:flex;align-items:center;gap:10px}
+.mark{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;font-size:15px;font-weight:800;flex:0 0 30px}
+.chead b{font-size:14px;display:block}
+.chead small{font-size:11px;color:var(--muted);display:block;margin-top:2px}
+.rows{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:5px 0}
+.row span{color:var(--muted)}
+.row b{font-weight:700;text-align:left}
+.chip{display:inline-block;font-size:10.5px;padding:3px 9px;border-radius:20px;font-weight:700;white-space:nowrap}
+.chip.g{background:var(--green-s);color:var(--green)}
+.chip.o{background:var(--orange-s);color:#8A5A00}
+.chip.r{background:var(--red-s);color:var(--red)}
+.chip.p{background:var(--purple-s);color:var(--purple)}
+.chip.b{background:var(--blue-s);color:var(--blue-d)}
+.note{margin-top:10px;font-size:11.5px;line-height:1.8;border-radius:10px;padding:9px 11px;background:var(--blue-s);color:#2A5B85}
+.note.o{background:var(--orange-s);color:#8A5A00}
+.quote{margin-top:8px;border-right:3px solid var(--orange);background:#FFFBEB;border-radius:9px;padding:8px 10px}
+.quote b{font-size:10.5px;color:#8A5A00;display:block}
+.quote p{font-size:11.5px;line-height:1.85;color:#3A2B00;margin-top:3px}
+.cta{display:flex;gap:8px;margin-top:12px}
+.cta .btn{margin-top:0}
+
+/* stats */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 13px;position:relative;overflow:hidden}
+.stat:before{content:'';position:absolute;top:0;bottom:0;right:0;width:4px;background:var(--c,var(--blue))}
+.stat .k{font-size:11px;color:var(--muted)}
+.stat .v{font-size:22px;font-weight:800;margin-top:4px}
+
+/* list */
+.list{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:12px}
+.li{display:flex;align-items:center;gap:10px;padding:12px 13px;border-bottom:1px solid #F1F5F9;font-size:13px}
+.li:last-child{border-bottom:0}
+.li b{font-weight:700}
+.li small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.li .l{margin-right:auto;text-align:left;color:var(--muted);font-size:11.5px}
+
+/* big input */
+.bigwrap{background:#fff;border:1.5px solid var(--blue);border-radius:16px;padding:14px;box-shadow:0 0 0 4px rgba(19,102,172,.08);margin-top:10px}
+.bigwrap .lb{font-size:11px;color:var(--muted)}
+.bigwrap input{border:0;padding:6px 0 0;font-size:26px;font-weight:700;letter-spacing:2px;text-align:center;box-shadow:none}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:80px;background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-size:13px;z-index:60;max-width:90%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.sheet{position:fixed;inset:0;background:rgba(11,15,20,.45);z-index:50;display:flex;align-items:flex-end}
+.sheet .in{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:80dvh;overflow:auto}
+.sheet h3{font-size:15px;font-weight:800;margin-bottom:10px}
+.sheet .it{display:flex;align-items:center;gap:10px;padding:14px 4px;border-bottom:1px solid #F1F5F9;font-size:14px}
+.sheet .it:last-child{border-bottom:0}
+/* matches */
+.mini{font-size:11px;padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:#fff;color:#334155;font-weight:700}
+.mini.ok{background:var(--green);color:#fff;border-color:var(--green)}
+.prow{display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid #F1F5F9}
+.prow:last-child{border-bottom:0}
+.prow .nm{flex:1;font-size:12.5px}
+.tap{display:flex;gap:4px;align-items:center}
+.tap input[type=number]{width:46px;flex:0 0 46px;padding:7px 2px;border:1px solid var(--line);border-radius:8px;text-align:center;font-size:13px;font-weight:700;font-family:inherit}
+.tap button{width:38px;height:32px;border-radius:8px;border:1px solid #CBD5E1;background:#fff;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.tap button.on{background:#EEF2F6;border-color:#334155;box-shadow:inset 0 0 0 1.5px #334155}
+.tap button:before{content:'';display:block;width:13px;height:17px;border-radius:2px;opacity:.35}
+.tap button.y:before{background:#E8B33A}
+.tap button.r:before{background:#D8443C}
+.tap button.on:before{opacity:1}
+.cs{display:inline-block;width:11px;height:14px;border-radius:2px;vertical-align:-2px}
+.cs.y{background:#E8B33A}
+.cs.r{background:#D8443C}
+select,input[type=date],input[type=time],input[type=number]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:13px;font-family:inherit;color:inherit}
+.fld{margin-top:12px}
+.fld label{font-size:11.5px;color:var(--muted);display:block;margin-bottom:6px}
+.two{display:flex;gap:8px}
+.two>div{flex:1}
+.rep{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:12px}
+.rep h2{font-size:16px;text-align:center;font-weight:800}
+.rep .sc{display:flex;justify-content:center;align-items:center;gap:12px;font-size:17px;font-weight:800;margin:14px 0 4px}
+.rep .sc b{font-size:26px;background:#F1F5F9;border-radius:10px;padding:4px 14px}
+.rep .sc span{font-size:13px;max-width:38%;text-align:center}
+.rep table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:8px}
+.rep th,.rep td{border:1px solid #E2E8F0;padding:5px 6px;text-align:right}
+.rep th{background:#F8FAFC;font-size:11px;font-weight:700}
+@media print{
+  header,nav,.noprint{display:none!important}
+  main{padding:0;max-width:none}
+  body{background:#fff}
+  .rep{border:0;padding:0;margin:0}
+  .rep th,.rep td{border-color:#94A3B8}
+}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <div class="lcard">
+    <div class="lhead">
+      <img src="logo-t.png" alt="" onerror="this.style.display='none'">
+      <div class="t"><b>الدورة الرمضانية ٢٨</b><span>مركز شباب الحرمين</span></div>
+    </div>
+    <div class="ltitle">دخول النظام</div>
+    <div class="lsub">بحسابك اللي عمله مدير النظام</div>
+    <label>الإيميل</label>
+    <input id="lmail" type="email" inputmode="email" autocomplete="username" dir="ltr">
+    <label>كلمة السر</label>
+    <input id="lpass" type="password" autocomplete="current-password">
+    <button class="btn" id="lgo">دخول</button>
+    <div class="err hide" id="lerr"></div>
+  </div>
+</div>
+
+<div id="app" class="hide">
+  <header>
+    <img src="logo-t.png" alt="" onerror="this.style.display='none'">
+    <div class="h">الدورة الرمضانية ٢٨<span>مركز شباب الحرمين</span></div>
+    <button class="out" id="logout">خروج</button>
+  </header>
+  <main id="view"></main>
+  <nav id="nav">
+    <button data-go="home" class="on"><i>⌂</i>الرئيسية</button>
+    <button data-go="check"><i>⌕</i>فحص</button>
+    <button data-go="register"><i>＋</i>تسجيل</button>
+    <button data-go="match"><i>⚽</i>مباراة</button>
+    <button data-go="more"><i>≡</i>المزيد</button>
+  </nav>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SB_URL = 'https://kqizvlplqcnilmonwoxk.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtxaXp2bHBscWNuaWxtb253b3hrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTc0MzEsImV4cCI6MjExMTM5MzQzMX0.VFkNz9qF3dCDqKwlKKtvAy-rfu56HcYmESBabSQUAAI';
+const db = supabase.createClient(SB_URL, SB_KEY);
+
+const S = { role:'none', settings:{}, teams:[], me:null };
+let SEQ = 0;
+const $ = (id) => document.getElementById(id);
+const dmy = (v) => { if (!v) return ''; const d = new Date(v); if (isNaN(d)) return String(v); return String(d.getDate()).padStart(2,'0') + ' / ' + String(d.getMonth()+1).padStart(2,'0') + ' / ' + d.getFullYear(); };
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function toast(msg, ms) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms || 2600);
+}
+async function rpc(fn, args) {
+  const { data, error } = await db.rpc(fn, args || {});
+  if (error) throw new Error(error.message || 'خطأ');
+  return data;
+}
+const ERR = {
+  auth:'لازم تدخل الأول', not_allowed:'مش مسموح لك بالخطوة دي',
+  bad_nid:'الرقم القومي مش صح (١٤ رقم وتاريخ ميلاد سليم)',
+  bad_name:'الاسم قصير', no_team:'اختار الفريق', team_out:'الفريق خرج من الدورة',
+  exists:'اللاعب مسجل قبل كده', full:'الفريق كامل', need_confirm:'محتاج تأكيد',
+  locked:'التسجيل مقفول', same_team:'نفس الفريق', duplicate_team:'الفريق موجود بالفعل',
+  no_player:'اللاعب مش موجود', bad_comp:'اختار الفئة', already:'اتعمل قبل كده',
+  unknown_key:'إعداد غير معروف', no_match:'المباراة مش موجودة', comp_mismatch:'الفريق مش في الفئة دي',
+  locked_match:'المباراة معتمدة — مش هينفع تتعدل', not_found:'مش موجود'
+};
+const errMsg = (e) => ERR[e] || e || 'حصل خطأ';
+
+/* ---------- boot ---------- */
+db.auth.getSession().then(({ data }) => {
+  if (data && data.session) boot(); else $('login').classList.remove('hide');
+});
+$('lgo').onclick = async () => {
+  $('lerr').classList.add('hide');
+  $('lgo').disabled = true;
+  const { error } = await db.auth.signInWithPassword({ email: $('lmail').value.trim(), password: $('lpass').value });
+  $('lgo').disabled = false;
+  if (error) { $('lerr').textContent = 'الإيميل أو كلمة السر مش صح'; $('lerr').classList.remove('hide'); return; }
+  boot();
+};
+$('logout').onclick = async () => { await db.auth.signOut(); location.reload(); };
+
+async function boot() {
+  try {
+    S.me = (await db.auth.getUser()).data.user;
+    S.role = await rpc('tn_role');
+    if (S.role === 'none') {
+      $('login').classList.remove('hide'); $('app').classList.add('hide');
+      $('lerr').innerHTML = 'حسابك مش مضاف للنظام.<br>ابعت الرقم ده لمدير النظام:<br><b style="direction:ltr;display:block;margin-top:6px" class="num">' + (S.me && S.me.id || '') + '</b>';
+      $('lerr').classList.remove('hide'); return;
+    }
+    S.settings = await rpc('tn_settings');
+    S.teams = await rpc('tn_teams_list');
+    $('login').classList.add('hide'); $('app').classList.remove('hide');
+    go('home');
+  } catch (e) {
+    $('lerr').textContent = 'مشكلة في الاتصال: ' + e.message; $('lerr').classList.remove('hide');
+  }
+}
+
+/* ---------- router ---------- */
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.go));
+function go(name) {
+  SEQ++;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === name));
+  ({ home, check, register, match, more, teams, top: topScorers, settings, audit }[name] || home)();
+  window.scrollTo(0, 0);
+}
+const V = (html) => { $('view').innerHTML = html; };
+
+/* ---------- home ---------- */
+async function home() {
+  const my = SEQ;
+  V('<h1 class="page">لوحة التحكم</h1><p class="sub">تحميل…</p>');
+  try {
+    const [sum, bans] = await Promise.all([rpc('tn_summary'), rpc('tn_penalties_list')]);
+    if (my !== SEQ) return;
+    const st = (k, v, c) => '<div class="stat" style="--c:' + c + '"><div class="k">' + k + '</div><div class="v num">' + v + '</div></div>';
+    const banRows = (bans || []).map(b =>
+      '<div class="li"><span class="chip p">موقوف</span><div><b>' + esc(b.player) + '</b><small>' + esc(b.team) + ' — ' + esc(b.reason || '') + '</small></div>' +
+      '<div class="l">متبقي ' + b.matches_left + ' مباراة</div></div>').join('');
+    V('<h1 class="page">لوحة التحكم</h1><p class="sub">ملخص الدورة — بيتحسب من المباريات المعتمدة</p>' +
+      '<div class="stats">' +
+        st('الفرق', sum.teams, 'var(--blue)') +
+        st('اللاعبون', sum.players, 'var(--blue)') +
+        st('المباريات', sum.matches + ' <small style="font-size:12px;color:var(--muted)">(' + sum.approved + ' معتمد)</small>', 'var(--yellow)') +
+        st('الأهداف', sum.goals, 'var(--orange)') +
+      '</div>' +
+      '<div class="card"><div class="chead"><div class="mark" style="background:var(--purple)">⏸</div>' +
+      '<div><b>الموقوفون</b><small>' + (bans && bans.length ? bans.length + ' لاعب ممنوع من المباراة الجاية' : 'مفيش حد موقوف') + '</small></div></div>' +
+      ((bans && bans.length) ? '<div class="rows">' + banRows + '</div>' : '') + '</div>' +
+      '<div class="cta" style="margin-top:14px"><button class="btn" onclick="go(\'check\')">فحص رقم قومي</button>' +
+      '<button class="btn or" onclick="go(\'register\')">تسجيل لاعب</button></div>');
+  } catch (e) { V('<h1 class="page">لوحة التحكم</h1><div class="err">' + esc(e.message) + '</div>'); }
+}
+
+/* ---------- check ---------- */
+let chkTimer = null, chkTeam = '';
+function check() {
+  V('<h1 class="page">فحص الرقم القومي</h1><p class="sub">اكتب الرقم القومي (١٤ رقم) والنتيجة تظهر لوحدها</p>' +
+    '<div class="bigwrap"><div class="lb">الرقم القومي</div>' +
+    '<input id="nid" inputmode="numeric" maxlength="14" placeholder="٢٩٠…" dir="ltr" class="num"></div>' +
+    '<label>المباراة بين فريقين؟ اختار فريقك (اختياري)</label>' +
+    '<select id="chkteam"><option value="">بدون فريق</option>' +
+      S.teams.map(t => '<option value="' + t.id + '">' + esc(t.name) + ' — ' + esc(t.competition) + '</option>').join('') +
+    '</select><div id="res"></div>');
+  $('nid').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 14);
+    $('res').innerHTML = '';
+    clearTimeout(chkTimer);
+    if (e.target.value.length === 14) chkTimer = setTimeout(() => runCheck(e.target.value), 250);
+  });
+  $('chkteam').onchange = (e) => {
+    chkTeam = e.target.value;
+    const v = $('nid').value;
+    if (v.length === 14) runCheck(v);
+  };
+  $('nid').focus();
+}
+async function runCheck(nid) {
+  if (!$('res')) return;
+  $('res').innerHTML = '<p class="sub" style="margin-top:14px">بيدور…</p>';
+  let r;
+  try { r = await rpc('tn_lookup', { p_nid: nid, p_team: chkTeam ? Number(chkTeam) : null }); }
+  catch (e) { if (!$('res')) return; $('res').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; return; }
+  if (!$('res')) return;
+  if (!r.ok) { $('res').innerHTML = '<div class="err">' + esc(errMsg(r.error)) + '</div>'; return; }
+  const box = { green:'ok', orange:'warn', red:'bad', purple:'stop' }[r.state] || 'ok';
+  const mark = { green:['var(--green)','✓'], orange:['var(--orange)','!'], red:['var(--red)','!'], purple:['var(--purple)','⏸'] }[r.state];
+  const title = { green:'مسجل ومعتمد', orange:'مسجل في فريق آخر', red:'مش مسجل في الدورة', purple:'اللاعب موقوف' }[r.state];
+  const chip = { green:'<span class="chip g">مؤهل</span>', orange:'<span class="chip o">تحتاج قرار</span>',
+                 red:'<span class="chip r">جديد</span>', purple:'<span class="chip p">موقوف</span>' }[r.state];
+  let rows = '';
+  const row = (k, v) => v ? '<div class="row"><span>' + k + '</span><b>' + v + '</b></div>' : '';
+  if (r.name) rows += row('الاسم', esc(r.name));
+  rows += row('الرقم القومي', '<span class="num">' + esc(r.masked) + '</span>');
+  if (r.birth) rows += row('تاريخ الميلاد', '<span class="num">' + dmy(r.birth) + '</span>');
+  if (r.age != null) rows += row('العمر', r.age + ' سنة');
+  if (r.category) rows += row('الفئة', esc(r.category));
+  if (r.team) rows += row('الفريق', esc(r.team) + (r.competition ? ' — ' + esc(r.competition) : ''));
+  if (r.team_status) rows += row('حالة الفريق', esc(r.team_status));
+  if (r.penalties && r.penalties.length) rows += row('الإيقاف', esc(r.penalties[0].reason || '') + ' — متبقي ' + r.penalties[0].left);
+  if (r.transfers && r.transfers.length) rows += row('انتقالات', esc(r.transfers.map(t => (t.from || '') + ' ← ' + (t.to || '')).join('، ')));
+  let warn = '';
+  if (r.warning) {
+    warn = '<div class="quote"><b>المادة ٢٠</b><p>' + esc(r.warning.clause20) + '</p></div>' +
+           '<div class="quote"><b>المادة ٢١</b><p>' + esc(r.warning.clause21) + '</p></div>' +
+           '<div class="note o">' + esc(r.warning.message) + (r.warning.allowed ? ' — مسموح افتراضيًا، والقرار بيتسجل.' : ' — محتاج قرار منك.') + '</div>';
+  }
+  let actions = '';
+  if (r.state === 'red') actions = '<div class="cta"><button class="btn" onclick="go(\'register\');setTimeout(()=>prefill(\'' + esc(nid) + '\'),60)">تسجيل لاعب جديد</button></div>';
+  if (r.state === 'orange') actions = '<div class="cta"><button class="btn or" onclick="doTransfer(' + r.id + ',' + (chkTeam || 'null') + ')">تسجيل انتقال</button></div>';
+  $('res').innerHTML = '<div class="card ' + box + '"><div class="chead"><div class="mark" style="background:' + mark[0] + '">' + mark[1] + '</div>' +
+    '<div><b>' + title + '</b><small>' + (r.state === 'green' ? 'النتيجة ظهرت لوحدها' : 'راجع البيانات قبل أي خطوة') + '</small></div>' +
+    '<span style="margin-right:auto">' + chip + '</span></div>' +
+    '<div class="rows">' + rows + '</div>' + warn + actions + '</div>';
+}
+async function doTransfer(pid, team) {
+  if (!team) { toast('اختار فريقك الأول من فوق'); return; }
+  try {
+    let r = await rpc('tn_transfer', { p_player: pid, p_team: Number(team), p_confirm: false });
+    if (r.ok === false && r.error === 'need_confirm') {
+      if (!confirm('اللائحة: ' + r.clause11 + '\n\nتكمل؟ القرار بيتسجل باسمك.')) return;
+      r = await rpc('tn_transfer', { p_player: pid, p_team: Number(team), p_confirm: true });
+    }
+    if (!r.ok) { toast(errMsg(r.error)); return; }
+    toast('تم النقل إلى ' + r.to);
+    S.teams = await rpc('tn_teams_list');
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- register ---------- */
+function prefill(nid) { const el = $('rnid'); if (el) { el.value = nid; onNid(); } }
+function nidInfo(nid) {
+  if (!/^[0-9]{14}$/.test(nid)) return null;
+  const c = nid[0], y = c === '2' ? 1900 : c === '3' ? 2000 : null;
+  if (!y) return null;
+  const mm = Number(nid.slice(3, 5)), dd = Number(nid.slice(5, 7));
+  const d = new Date(Date.UTC(y + Number(nid.slice(1, 3)), mm - 1, dd));
+  if (isNaN(d) || d.getUTCMonth() !== mm - 1 || d.getUTCDate() !== dd) return null;
+  const ref = (S.settings.age_ref_date || '').replace(/"/g, '') || new Date().toISOString().slice(0, 10);
+  const R = new Date(ref);
+  let age = R.getUTCFullYear() - d.getUTCFullYear();
+  const m = R.getUTCMonth() - d.getUTCMonth();
+  if (m < 0 || (m === 0 && R.getUTCDate() < d.getUTCDate())) age--;
+  const cutoff = Number(S.settings.age_cutoff || 35);
+  return { birth: d.toISOString().slice(0, 10), age, cat: age >= cutoff ? 'كبار' : 'شباب' };
+}
+function register() {
+  const opts = S.teams.filter(t => t.status === 'مستمر').map(t =>
+    '<option value="' + t.id + '">' + esc(t.name) + ' — ' + esc(t.competition) + ' (' + t.basic + '/12)</option>').join('');
+  V('<h1 class="page">تسجيل لاعب</h1><p class="sub">الاسم زي البطاقة بالظبط — والباقي بيتحسب لوحده</p>' +
+    '<label>الاسم رباعي كما في البطاقة</label><input id="rname" autocomplete="off">' +
+    '<label>الرقم القومي</label><input id="rnid" inputmode="numeric" maxlength="14" dir="ltr" class="num">' +
+    '<div id="rinfo"></div>' +
+    '<label>الفريق</label><select id="rteam">' + opts + '</select>' +
+    '<label style="display:flex;align-items:center;gap:8px;margin-top:16px"><input type="checkbox" id="rres" style="width:auto"> بديل (من ٢ بدلاء الفريق)</label>' +
+    '<button class="btn" id="rsave">حفظ اللاعب</button><div id="rout"></div>');
+  $('rnid').addEventListener('input', onNid);
+  $('rsave').onclick = savePlayer;
+  $('rnid').focus();
+}
+function onNid() {
+  const v = $('rnid').value.replace(/[^0-9]/g, '').slice(0, 14);
+  $('rnid').value = v;
+  const i = nidInfo(v);
+  $('rinfo').innerHTML = i ? '<div class="card" style="margin-top:10px;background:var(--blue-s);border-color:#CFE0F1">' +
+    '<div class="row"><span>تاريخ الميلاد (من الرقم)</span><b class="num">' + dmy(i.birth) + '</b></div>' +
+    '<div class="row"><span>العمر</span><b>' + i.age + ' سنة</b></div>' +
+    '<div class="row"><span>الفئة من السن</span><b>' + i.cat + '</b></div></div>' : '';
+}
+async function savePlayer(confirmFlag) {
+  const nid = $('rnid').value, name = $('rname').value.trim();
+  const team = $('rteam').value, res = $('rres').checked;
+  $('rout').innerHTML = '';
+  try {
+    let r = await rpc('tn_register', { p_nid: nid, p_name: name, p_team: Number(team), p_reserve: res, p_confirm: !!confirmFlag });
+    if (r.ok === false && r.error === 'need_confirm') {
+      const w = r.warning || {};
+      if (!confirm('تعارض بين المادتين ٢٠ و ٢١:\n' + (w.clause20 || '') + '\n' + (w.clause21 || '') + '\n\nتكمل؟ القرار بيتسجل باسمك.')) return;
+      r = await rpc('tn_register', { p_nid: nid, p_name: name, p_team: Number(team), p_reserve: res, p_confirm: true });
+    }
+    if (!r.ok) { $('rout').innerHTML = '<div class="err">' + esc(errMsg(r.error)) + '</div>'; return; }
+    S.teams = await rpc('tn_teams_list');
+    $('rout').innerHTML = '<div class="card ok"><div class="chead"><div class="mark" style="background:var(--green)">✓</div>' +
+      '<div><b>تم تسجيل اللاعب</b><small>' + esc(r.team) + ' — ' + esc(r.category) + ' — ' + r.age + ' سنة</small></div></div>' +
+      (r.warning ? '<div class="note o">اتسجل مع تحذير المادتين ٢٠ و ٢١، والقرار في سجل التعديلات.</div>' : '') +
+      '<div class="cta"><button class="btn gh" onclick="go(\'check\')">فحص لاعب تاني</button></div></div>';
+    $('rname').value = ''; $('rnid').value = ''; $('rinfo').innerHTML = '';
+  } catch (e) { $('rout').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+
+/* ---------- teams ---------- */
+async function teams() {
+  const my = SEQ;
+  V('<h1 class="page">الفرق</h1><p class="sub">تحميل…</p>');
+  S.teams = await rpc('tn_teams_list');
+  if (my !== SEQ) return;
+  const rows = S.teams.map(t =>
+    '<div class="li"><div><b>' + esc(t.name) + '</b><small>' + esc(t.competition) + ' — أساسي ' + t.basic + '/12 · بدلاء ' + t.reserves + '/2</small></div>' +
+    '<div class="l">' + (t.status === 'مستمر' ? '<span class="chip g">مستمر</span>' : '<span class="chip r">' + esc(t.status) + '</span>') + '</div></div>').join('');
+  V('<h1 class="page">الفرق</h1><p class="sub">' + S.teams.length + ' فريق — الحد ١٢ أساسي + ٢ بدلاء</p>' +
+    '<div class="list">' + (rows || '<div class="li">مفيش فرق لسه</div>') + '</div>' +
+    (S.role === 'admin' || S.role === 'editor' ?
+      '<div class="card"><b style="font-size:14px">إضافة فريق</b>' +
+      '<label>اسم الفريق</label><input id="tname">' +
+      '<label>الفئة</label><select id="tcomp"><option>شباب</option><option>كبار</option></select>' +
+      '<button class="btn" id="tsave">حفظ الفريق</button><div id="tout"></div></div>' : ''));
+  if ($('tsave')) $('tsave').onclick = async () => {
+    try {
+      const r = await rpc('tn_save_team', { p_id: null, p_name: $('tname').value.trim(), p_competition: $('tcomp').value });
+      if (!r.ok) { $('tout').innerHTML = '<div class="err">' + esc(errMsg(r.error)) + '</div>'; return; }
+      toast('تمت إضافة ' + r.name); teams();
+    } catch (e) { $('tout').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+  };
+}
+
+/* ---------- top ---------- */
+async function topScorers() {
+  const my = SEQ;
+  V('<h1 class="page">الهدافون</h1><p class="sub">بيتحسب تلقائي من المباريات المعتمدة</p><div id="topbox">…</div>');
+  const rows = await rpc('tn_top', { p_comp: null });
+  if (my !== SEQ) return;
+  $('topbox').innerHTML = '<div class="list">' + (rows || []).map((r, i) =>
+    '<div class="li"><b class="num" style="width:22px;color:var(--muted)">' + (i + 1) + '</b><div><b>' + esc(r.name) + '</b>' +
+    '<small>' + esc(r.team) + ' — ' + esc(r.competition) + '</small></div><div class="l num"><b style="font-size:16px;color:var(--blue-d)">' + r.goals + '</b></div></div>').join('') + '</div>';
+}
+
+/* ---------- settings ---------- */
+const SET_LABELS = {
+  max_basic:'عدد اللاعبين الأساسيين', max_reserves:'عدد البدلاء', reserves_open:'تفعيل البدلاء',
+  register_locked:'قفل التسجيل', age_cutoff:'سن الكبار (القدامى)', cutoff_year:'مواليد مؤهلة للكبار',
+  age_ref_date:'تاريخ حساب السن', crossover_allowed:'لاعب الكبار يلعب مع الشباب',
+  tournament_name:'اسم الدورة'
+};
+async function settings() {
+  const my = SEQ;
+  S.settings = await rpc('tn_settings');
+  if (my !== SEQ) return;
+  const keys = Object.keys(SET_LABELS);
+  const rows = keys.map(k => {
+    const v = S.settings[k];
+    const val = v === undefined ? '—' : typeof v === 'boolean' ? (v ? 'مفتوح' : 'مقفول') : String(v).replace(/"/g, '');
+    return '<div class="row"><span>' + SET_LABELS[k] + '</span><b>' + esc(val) + '</b></div>';
+  }).join('');
+  V('<h1 class="page">إعدادات الدورة</h1><p class="sub">الأرقام دي بتتغير من هنا — مش مكتوبة في الكود</p>' +
+    '<div class="card">' + rows + '</div>' +
+    (S.role === 'admin' ? '<div class="card"><b style="font-size:14px">تعديل</b>' +
+      '<label>الإعداد</label><select id="skey">' + keys.map(k => '<option value="' + k + '">' + SET_LABELS[k] + '</option>').join('') + '</select>' +
+      '<label>القيمة الجديدة</label><input id="sval" dir="ltr">' +
+      '<button class="btn" id="ssave">حفظ التغيير</button><div id="sout"></div></div>' : '<div class="note">التعديل لمدير النظام بس.</div>'));
+  if ($('ssave')) $('ssave').onclick = async () => {
+    const k = $('skey').value; let raw = $('sval').value.trim(); let v;
+    if (raw === 'true' || raw === 'false') v = raw === 'true';
+    else if (/^-?\d+(\.\d+)?$/.test(raw)) v = Number(raw);
+    else v = raw;
+    try {
+      const r = await rpc('tn_set_setting', { p_key: k, p_value: v });
+      if (!r.ok) { $('sout').innerHTML = '<div class="err">' + esc(errMsg(r.error)) + '</div>'; return; }
+      toast('تم التغيير'); settings();
+    } catch (e) { $('sout').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+  };
+}
+
+/* ---------- audit ---------- */
+async function audit() {
+  const my = SEQ;
+  V('<h1 class="page">سجل التعديلات</h1><p class="sub">كل خطوة باسم اللي عملها ووقتها</p><div id="aubox">…</div>');
+  const rows = await rpc('tn_audit_list', { p_limit: 60 });
+  if (my !== SEQ) return;
+  $('aubox').innerHTML = '<div class="list">' + (rows || []).map(a =>
+    '<div class="li"><div><b>' + esc(a.action) + '</b><small>' + esc(a.actor_name || '') + ' — ' +
+    new Date(a.at).toLocaleString('ar-EG', { hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit' }) + '</small></div></div>').join('') + '</div>';
+}
+
+/* ---------- more ---------- */
+function more() {
+  V('<h1 class="page">المزيد</h1><p class="sub">حسابك: ' + esc(S.role === 'admin' ? 'مدير النظام' : S.role === 'editor' ? 'مشرف' : 'مطّلع') + '</p>' +
+    '<div class="list">' +
+    '<div class="li" onclick="go(\'teams\')" style="cursor:pointer"><b>الفرق</b><div class="l">›</div></div>' +
+    '<div class="li" onclick="go(\'top\')" style="cursor:pointer"><b>الهدافون</b><div class="l">›</div></div>' +
+    '<div class="li" onclick="go(\'settings\')" style="cursor:pointer"><b>إعدادات الدورة</b><div class="l">›</div></div>' +
+    '<div class="li" onclick="go(\'audit\')" style="cursor:pointer"><b>سجل التعديلات</b><div class="l">›</div></div>' +
+    '</div>');
+}
+
+/* ---------- matches ---------- */
+const MD = { comp:'شباب', a:'', b:'', ga:0, gb:0, date:'', kick:'', ev:{}, pl:null, id:null };
+const teamName = (id) => { const t = S.teams.find(x => String(x.id) === String(id)); return t ? t.name : ''; };
+
+function match() {
+  V('<h1 class="page">المباريات</h1><p class="sub">النتيجة والهدافين — الاعتماد بيحسب الهدافين والإيقافات</p>' +
+    (S.role === 'viewer' ? '' : '<button class="btn" onclick="newMatch()">+ تسجيل مباراة</button>') +
+    '<div id="mlist" style="margin-top:4px">تحميل…</div>');
+  loadMatches();
+}
+async function loadMatches() {
+  const my = SEQ;
+  try {
+    const ms = await rpc('tn_matches_list', { p_limit: 60 });
+    if (my !== SEQ || !$('mlist')) return;
+    if (!ms.length) { $('mlist').innerHTML = '<div class="card"><div class="note">مفيش مباريات مسجلة لسه.</div></div>'; return; }
+    $('mlist').innerHTML = '<div class="list">' + ms.map(m => {
+      const draft = m.status === 'مسودة';
+      return '<div class="li" style="flex-wrap:wrap">' +
+        '<div style="flex:1 1 100%;display:flex;justify-content:space-between;align-items:center">' +
+          '<b>' + esc(m.team_a) + ' × ' + esc(m.team_b) + '</b>' +
+          '<b class="num" style="font-size:16px">' + m.goals_a + ' - ' + m.goals_b + '</b></div>' +
+        '<div style="flex:1 1 100%;display:flex;gap:6px;align-items:center;font-size:11px;color:#64748B">' +
+          '<span>' + esc(m.competition) + '</span><span>·</span><span class="num">' + dmy(m.played_on) + '</span>' +
+          '<span class="chip ' + (draft ? 'o' : 'g') + '">' + esc(m.status) + '</span>' +
+          '<span style="flex:1"></span>' +
+          (draft && S.role === 'admin' ? '<button class="mini ok" onclick="approveMatch(' + m.id + ')">اعتماد</button>' : '') +
+          '<button class="mini" onclick="openReport(' + m.id + ')">تقرير</button>' +
+        '</div></div>';
+    }).join('') + '</div>';
+  } catch (e) { if (my === SEQ && $('mlist')) $('mlist').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+async function approveMatch(id) {
+  if (!confirm('اعتماد المباراة؟ بعد الاعتماد مش هينفع تتعدل.')) return;
+  try {
+    const r = await rpc('tn_approve_match', { p_id: id });
+    if (!r.ok) return toast(errMsg(r.error));
+    toast('تم اعتماد المباراة');
+    loadMatches();
+  } catch (e) { toast(e.message); }
+}
+
+function newMatch() {
+  MD.id = null; MD.a = ''; MD.b = ''; MD.ga = 0; MD.gb = 0; MD.ev = {}; MD.kick = ''; MD.pl = null;
+  MD.date = new Date().toISOString().slice(0, 10);
+  renderForm();
+}
+function setComp(v) { keepFormValues(); MD.comp = v; MD.a = ''; MD.b = ''; MD.ev = {}; MD.ga = 0; MD.gb = 0; renderForm(); }
+function setSide(k, v) { keepFormValues(); MD[k] = v; MD.ev = {}; MD.ga = 0; MD.gb = 0; renderForm(); }
+function keepFormValues() { if ($('fdate')) MD.date = $('fdate').value; if ($('fkick')) MD.kick = $('fkick').value; }
+
+function renderForm() {
+  const teams = S.teams.filter(t => t.competition === MD.comp);
+  const opt = (sel) => teams.map(t => '<option value="' + t.id + '"' + (String(sel) === String(t.id) ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('');
+  V('<h1 class="page">مباراة جديدة</h1><p class="sub">اختار الفريقين، وبعدين سجّل الأهداف والكروت</p>' +
+    '<div class="fld"><label>الفئة</label><select id="fcomp" onchange="setComp(this.value)">' +
+      ['شباب','كبار'].map(c => '<option' + (c === MD.comp ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></div>' +
+    '<div class="two"><div class="fld"><label>الفريق الأول</label><select id="fa" onchange="setSide(\'a\',this.value)"><option value="">—</option>' + opt(MD.a) + '</select></div>' +
+    '<div class="fld"><label>الفريق الثاني</label><select id="fb" onchange="setSide(\'b\',this.value)"><option value="">—</option>' + opt(MD.b) + '</select></div></div>' +
+    '<div class="two"><div class="fld"><label>التاريخ</label><input type="date" id="fdate" value="' + MD.date + '" onchange="MD.date=this.value"></div>' +
+    '<div class="fld"><label>وقت المباراة (اختياري)</label><input type="time" id="fkick" value="' + MD.kick + '" onchange="MD.kick=this.value"></div></div>' +
+    '<div class="card"><div class="chead"><b>النتيجة</b></div>' +
+      '<div class="two"><div class="fld"><label>' + esc(teamName(MD.a) || 'الفريق الأول') + '</label><input type="number" min="0" id="fga" value="' + MD.ga + '" onchange="MD.ga=+this.value"></div>' +
+      '<div class="fld"><label>' + esc(teamName(MD.b) || 'الفريق الثاني') + '</label><input type="number" min="0" id="fgb" value="' + MD.gb + '" onchange="MD.gb=+this.value"></div></div>' +
+      '<div class="note">الأهداف بتتحسب لوحدها من اللاعبين تحت، وتقدر تعدلها هنا لو الهدف مش باسم حد.</div></div>' +
+    '<div id="fpl"></div>' +
+    '<div class="cta"><button class="btn" onclick="saveMatch()">حفظ المباراة</button></div>' +
+    '<div class="cta"><button class="btn" style="background:#fff;color:#334155;border:1px solid var(--line)" onclick="match()">رجوع</button></div>');
+  loadFormPlayers();
+}
+async function loadFormPlayers() {
+  const box = $('fpl'); if (!box) return;
+  if (!MD.a || !MD.b) { box.innerHTML = '<div class="card"><div class="note">اختار الفريقين عشان تظهر أسماء اللاعبين.</div></div>'; return; }
+  if (String(MD.a) === String(MD.b)) { box.innerHTML = '<div class="card"><div class="note o">الفريقين نفس الفريق — اختار فريقين مختلفين.</div></div>'; return; }
+  box.innerHTML = '<div class="card"><div class="note">تحميل اللاعبين…</div></div>';
+  try {
+    if (!MD.pl) MD.pl = await rpc('tn_players_list', {});
+    if (!$('fpl')) return;
+    const rowsFor = (team) => {
+      const ps = MD.pl.filter(p => String(p.team_id) === String(team));
+      if (!ps.length) return '<div class="note">مفيش لاعبين مسجلين في الفريق ده.</div>';
+      return ps.map(p => {
+        const e = MD.ev[p.id] || {};
+        return '<div class="prow"><span class="nm">' + esc(p.name) + (p.is_reserve ? ' <small style="color:#94A3B8">بديل</small>' : '') + '</span>' +
+          '<div class="tap">' +
+          '<input type="number" min="0" max="20" value="' + (e['هدف'] || 0) + '" onchange="setGoals(' + p.id + ',this.value)" title="أهداف">' +
+          '<button class="' + (e['إنذار'] ? 'on y' : 'y') + '" onclick="toggleEv(this,' + p.id + ',\'إنذار\')" title="إنذار"></button>' +
+          '<button class="' + (e['طرد'] ? 'on r' : 'r') + '" onclick="toggleEv(this,' + p.id + ',\'طرد\')" title="طرد"></button>' +
+          '</div></div>';
+      }).join('');
+    };
+    box.innerHTML = '<div class="card"><div class="chead"><b>' + esc(teamName(MD.a)) + '</b></div>' + rowsFor(MD.a) + '</div>' +
+                    '<div class="card"><div class="chead"><b>' + esc(teamName(MD.b)) + '</b></div>' + rowsFor(MD.b) + '</div>';
+  } catch (e) { if ($('fpl')) $('fpl').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+function setGoals(pid, v) {
+  MD.ev[pid] = MD.ev[pid] || {};
+  MD.ev[pid]['هدف'] = Math.max(0, Math.min(20, +v || 0));
+  recalc();
+}
+function toggleEv(btn, pid, kind) {
+  MD.ev[pid] = MD.ev[pid] || {};
+  MD.ev[pid][kind] = MD.ev[pid][kind] ? 0 : 1;
+  btn.classList.toggle('on', !!MD.ev[pid][kind]);
+}
+function recalc() {
+  let a = 0, b = 0;
+  Object.keys(MD.ev).forEach(k => {
+    const g = MD.ev[k]['هدف'] || 0;
+    const p = (MD.pl || []).find(x => String(x.id) === String(k));
+    if (!p) return;
+    if (String(p.team_id) === String(MD.a)) a += g; else b += g;
+  });
+  MD.ga = a; MD.gb = b;
+  if ($('fga')) $('fga').value = a;
+  if ($('fgb')) $('fgb').value = b;
+}
+async function saveMatch() {
+  if (!MD.a || !MD.b) return toast('اختار الفريقين الأول');
+  if (String(MD.a) === String(MD.b)) return toast('نفس الفريق');
+  const events = [];
+  Object.keys(MD.ev).forEach(pid => ['هدف','إنذار','طرد'].forEach(k => {
+    const q = MD.ev[pid][k] || 0;
+    if (q > 0) events.push({ player_id: +pid, kind: k, qty: q });
+  }));
+  const payload = { competition: MD.comp, team_a: +MD.a, team_b: +MD.b, played_on: MD.date || null,
+    kickoff: MD.kick || null, goals_a: +MD.ga || 0, goals_b: +MD.gb || 0, events: events };
+  try {
+    const r = await rpc('tn_save_match', { p: payload });
+    if (!r.ok) return toast(errMsg(r.error));
+    toast('تم حفظ المباراة — محتاجة اعتماد');
+    MD.pl = null;
+    match();
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- match report ---------- */
+async function openReport(id) {
+  SEQ++;
+  V('<h1 class="page">تقرير المباراة</h1><p class="sub">تحميل…</p>');
+  try {
+    const r = await rpc('tn_match_get', { p_id: id });
+    if (!r.ok) { V('<h1 class="page">تقرير المباراة</h1><div class="err">' + esc(errMsg(r.error)) + '</div>'); return; }
+    const evs = r.events || [];
+    const cnt = (pid, kind) => evs.filter(e => e.player_id === pid && e.kind === kind).reduce((s, e) => s + (e.qty || 0), 0);
+    const tbl = (squad) => {
+      if (!squad.length) return '<div class="note">مفيش لاعبين مسجلين.</div>';
+      return '<table><thead><tr><th>اللاعب</th><th style="width:44px">أهداف</th><th style="width:44px">إنذار</th><th style="width:44px">طرد</th></tr></thead><tbody>' +
+        squad.map(p => '<tr><td>' + esc(p.name) + (p.reserve ? ' <small style="color:#94A3B8">بديل</small>' : '') + '</td>' +
+          '<td class="num">' + (cnt(p.id, 'هدف') || '') + '</td>' +
+          '<td class="num">' + (cnt(p.id, 'إنذار') ? '<span class="cs y"></span>' : '') + '</td>' +
+          '<td class="num">' + (cnt(p.id, 'طرد') ? '<span class="cs r"></span>' : '') + '</td></tr>').join('') + '</tbody></table>';
+    };
+    V('<div class="cta noprint"><button class="btn" onclick="window.print()">طباعة / حفظ PDF</button>' +
+      '<button class="btn" style="background:#fff;color:#334155;border:1px solid var(--line)" onclick="match()">رجوع</button></div>' +
+      '<div class="rep">' +
+        '<h2>' + esc((S.settings && S.settings.tournament_name) || 'الدورة الرمضانية') + '</h2>' +
+        '<p style="text-align:center;font-size:11.5px;color:#64748B;margin-top:4px">' +
+          esc(r.competition) + ' · ' + dmy(r.played_on) + (r.kickoff ? ' · ' + esc(r.kickoff) : '') + '</p>' +
+        '<div class="sc"><span>' + esc(r.team_a) + '</span><b>' + r.goals_a + ' - ' + r.goals_b + '</b><span>' + esc(r.team_b) + '</span></div>' +
+        '<p style="text-align:center;font-size:11px;color:#64748B">' + esc(r.status) + '</p>' +
+        '<h3 style="font-size:13px;font-weight:800;margin-top:14px">' + esc(r.team_a) + '</h3>' + tbl(r.squad_a || []) +
+        '<h3 style="font-size:13px;font-weight:800;margin-top:14px">' + esc(r.team_b) + '</h3>' + tbl(r.squad_b || []) +
+        (r.notes ? '<div class="note">' + esc(r.notes) + '</div>' : '') +
+        '<p style="margin-top:16px;font-size:9.5px;line-height:1.9;color:#64748B;text-align:center;border-top:1px solid #E2E8F0;padding-top:8px">' +
+          'الدورة تحت رعاية مقدم الجوائز النائب محمد حسين الحمامي عضو مجلس النواب، ورئيس مجلس إدارة مركز شباب الحرمين المحاسب محمد شعبان</p>' +
+      '</div>');
+  } catch (e) { V('<h1 class="page">تقرير المباراة</h1><div class="err">' + esc(e.message) + '</div>'); }
+}
+window.go = go; window.prefill = prefill; window.doTransfer = doTransfer;
+</script>
+</body>
+</html>
