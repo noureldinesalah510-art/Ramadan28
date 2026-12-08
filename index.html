@@ -181,6 +181,14 @@ select,input[type=date],input[type=time],input[type=number]{width:100%;padding:1
 .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 .pbox{display:flex;align-items:center;gap:6px;margin:0;padding:8px 9px;border:1.5px solid var(--line);border-radius:10px;font-size:11.5px;color:var(--ink);background:#fff;font-weight:700}
 .pbox input{width:auto;margin:0;padding:0}
+textarea{font-family:inherit;font-size:15px;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:13px 14px;background:#fff;color:var(--ink);min-height:76px;resize:vertical}
+.photo{width:100%;min-height:120px;object-fit:contain;background:#F1F5F9;border-radius:12px;margin-top:10px;border:1px solid var(--line);display:block}
+.pick{display:block;text-align:center;padding:12px;border:1.5px dashed #94A3B8;border-radius:12px;background:#F8FAFC;color:#0F172A;font-size:13px;font-weight:700;cursor:pointer}
+.pick:active{background:#E2E8F0}
+.pickname{font-size:11px;color:var(--muted);margin-top:6px;text-align:center}
+.thumb{width:100%;max-height:220px;object-fit:contain;background:#F1F5F9;border:1px solid var(--line);border-radius:12px;margin-top:8px;display:block}
+.thumb{max-width:100%;max-height:220px;border-radius:12px;margin-top:8px;border:1px solid var(--line);display:block}
+@media print{.rep .photo{max-width:100%;page-break-inside:avoid}}
 .danger{border:1.5px solid #F3C4C4;background:#FFF7F7;border-radius:16px;padding:14px;margin-top:12px;font-size:12.5px;line-height:1.9;color:#7A1B12}
 .danger b{display:block;color:#B42318;margin-top:8px}
 .danger b:first-child{margin-top:0}
@@ -290,6 +298,7 @@ const PERMS = [
   ['match_edit','تعديل واعتماد مباراة'],
   ['player_delete','حذف لاعب'],
   ['match_delete','حذف مباراة'],
+  ['team_delete','حذف فريق'],
   ['print','طباعة وتقارير'],
   ['settings','إعدادات الدورة'],
   ['users','إدارة المستخدمين'],
@@ -572,11 +581,22 @@ async function teams() {
   V('<h1 class="page">الفرق</h1><p class="sub">تحميل…</p>');
   S.teams = await rpc('tn_teams_list');
   if (my !== SEQ) return;
+  let trash = [];
+  if (can('team_delete')) { try { trash = (await rpc('tn_teams_trash')) || []; } catch (e) { trash = []; } }
+  if (my !== SEQ) return;
   const rows = S.teams.map(t =>
-    '<div class="li" onclick="goTeam(' + t.id + ')" style="cursor:pointer"><div style="flex:1"><b>' + esc(t.name) + '</b><small>' + esc(t.competition) + ' — أساسي ' + t.basic + '/12 · بدلاء ' + t.reserves + '/2</small></div>' +
-    '<div class="l">' + (t.status === 'مستمر' ? '<span class="chip g">مستمر</span>' : '<span class="chip r">' + esc(t.status) + '</span>') + '</div></div>').join('');
+    '<div class="li"><div style="flex:1;cursor:pointer" onclick="goTeam(' + t.id + ')"><b>' + esc(t.name) + '</b><small>' + esc(t.competition) + ' — أساسي ' + t.basic + '/12 · بدلاء ' + t.reserves + '/2</small></div>' +
+    (t.status === 'مستمر' ? '<span class="chip g">مستمر</span>' : '<span class="chip r">' + esc(t.status) + '</span>') +
+    (can('team_delete') ? '<button class="mini r" onclick="delTeam(' + t.id + ')">حذف</button>' : '') + '</div>').join('');
+  const trashRows = trash.map(t =>
+    '<div class="li"><div style="flex:1"><b style="text-decoration:line-through;color:var(--muted)">' + esc(t.name) + '</b>' +
+    '<small>' + esc(t.competition) + ' — ' + t.players + ' لاعب · ' + t.matches + ' مباراة ملغية</small></div>' +
+    '<button class="mini" onclick="restoreTeam(' + t.id + ')">رجّعه</button></div>').join('');
   V('<h1 class="page">الفرق</h1><p class="sub">' + S.teams.length + ' فريق — الحد ١٢ أساسي + ٢ بدلاء</p>' +
     '<div class="list">' + (rows || '<div class="li">مفيش فرق لسه</div>') + '</div>' +
+    (trash.length ? '<div class="card"><b style="font-size:14px">فرق محذوفة (' + trash.length + ')</b>' +
+      '<div class="note">دول مش في الدورة ولا في الإحصائيات. لو رجّعت فريق، مبارياته اللي اتلغت بسببه بترجع معاه.</div>' +
+      '<div class="rows">' + trashRows + '</div></div>' : '') +
     (can('teams') ?
       '<div class="card"><b style="font-size:14px">إضافة فريق</b>' +
       '<label>اسم الفريق</label><input id="tname">' +
@@ -693,6 +713,7 @@ function more() {
   if (can('settings')) rows.push(row("go('settings')", 'إعدادات الدورة', 'الحدود والمواد'));
   if (can('audit')) rows.push(row("go('audit')", 'سجل التعديلات', 'مين عمل إيه وامتى'));
   if (can('users')) rows.push(row("go('users')", 'المستخدمون', 'حسابات وصلاحيات'));
+  if (can('print')) rows.push(row("exportExcel()", 'تصدير Excel', 'كل البيانات في ملف واحد'));
   if (isAdmin()) rows.push('<div class="li" onclick="wipeScreen()" style="cursor:pointer"><div style="flex:1"><b style="color:#B42318">مسح كل البيانات</b><small>يرجع الدورة فاضية — خطر</small></div><div class="l">›</div></div>');
   V('<h1 class="page">المزيد</h1><p class="sub">' + esc((S.perm && S.perm.name) || '') + ' — ' + esc(ROLE_AR[S.role] || S.role) + '</p>' +
     '<div class="list">' + rows.join('') + '</div>');
@@ -733,6 +754,7 @@ async function team() {
     (gone.length ? '<div class="card"><b style="font-size:14px">المشطوبون (' + gone.length + ')</b>' +
       '<div class="note">دول مش محسوبين في الفريق ولا في الإحصائيات. تقدر ترجعهم طالما فيه مكان.</div>' +
       '<div class="rows">' + gone.map(goneRow).join('') + '</div></div>' : '') +
+    (can('team_delete') ? '<button class="btn" style="background:#B42318" onclick="delTeam(' + TEAMID + ')">حذف الفريق</button>' : '') +
     '<button class="btn gh" onclick="go(\'teams\')">رجوع للفرق</button>');
 }
 async function delPlayer(id) {
@@ -943,7 +965,7 @@ function wipeScreen() {
 }
 
 /* ---------- matches ---------- */
-const MD = { comp:'شباب', a:'', b:'', ga:0, gb:0, date:'', kick:'', ev:{}, pl:null, id:null };
+const MD = { comp:'شباب', a:'', b:'', ga:0, gb:0, date:'', kick:'', ev:{}, pl:null, id:null, notes:'', photo:null, photoPath:null };
 const teamName = (id) => { const t = S.teams.find(x => String(x.id) === String(id)); return t ? t.name : ''; };
 
 function match() {
@@ -987,6 +1009,7 @@ async function approveMatch(id) {
 
 function newMatch() {
   MD.id = null; MD.a = ''; MD.b = ''; MD.ga = 0; MD.gb = 0; MD.ev = {}; MD.kick = ''; MD.pl = null;
+  MD.notes = ''; MD.photo = null; MD.photoPath = null;
   MD.date = new Date().toISOString().slice(0, 10);
   renderForm();
 }
@@ -1008,6 +1031,12 @@ function renderForm() {
       '<div class="two"><div class="fld"><label>' + esc(teamName(MD.a) || 'الفريق الأول') + '</label><input type="number" min="0" id="fga" value="' + MD.ga + '" onchange="MD.ga=+this.value"></div>' +
       '<div class="fld"><label>' + esc(teamName(MD.b) || 'الفريق الثاني') + '</label><input type="number" min="0" id="fgb" value="' + MD.gb + '" onchange="MD.gb=+this.value"></div></div>' +
       '<div class="note">الأهداف بتتحسب لوحدها من اللاعبين تحت، وتقدر تعدلها هنا لو الهدف مش باسم حد.</div></div>' +
+    '<div class="fld"><label>ملاحظات (اختياري)</label><textarea id="fnotes" rows="3" placeholder="أي حاجة عن المباراة">' + esc(MD.notes || '') + '</textarea></div>' +
+    '<div class="fld"><label>تقرير مصور (اختياري)</label>' +
+      '<input type="file" accept="image/*" id="fphoto" onchange="pickPhoto(this)" style="display:none">' +
+      '<label class="pick" for="fphoto">📷 اختار صورة من الموبايل</label>' +
+      '<div class="pickname" id="fname">مفيش صورة مختارة</div></div>' +
+    '<div id="fprev"></div>' +
     '<div id="fpl"></div>' +
     '<div class="cta"><button class="btn" onclick="saveMatch()">حفظ المباراة</button></div>' +
     '<div class="cta"><button class="btn" style="background:#fff;color:#334155;border:1px solid var(--line)" onclick="match()">رجوع</button></div>');
@@ -1068,13 +1097,20 @@ async function saveMatch() {
     const q = MD.ev[pid][k] || 0;
     if (q > 0) events.push({ player_id: +pid, kind: k, qty: q });
   }));
+  const notes = $('fnotes') ? $('fnotes').value.trim() : (MD.notes || '');
+  let photo = MD.photoPath || null;
+  if (MD.photo) {
+    try { toast('جاري رفع الصورة…', 8000); photo = await uploadPhoto(MD.photo, MD.id); }
+    catch (e) { return toast('الصورة مترفعتش: ' + (e.message || '')); }
+  }
   const payload = { competition: MD.comp, team_a: +MD.a, team_b: +MD.b, played_on: MD.date || null,
-    kickoff: MD.kick || null, goals_a: +MD.ga || 0, goals_b: +MD.gb || 0, events: events };
+    kickoff: MD.kick || null, goals_a: +MD.ga || 0, goals_b: +MD.gb || 0, events: events,
+    notes: notes || null, photo_path: photo };
   try {
     const r = await rpc('tn_save_match', { p: payload });
     if (!r.ok) return toast(errMsg(r.error));
     toast('تم حفظ المباراة — محتاجة اعتماد');
-    MD.pl = null;
+    MD.pl = null; MD.photo = null; MD.photoPath = null; MD.notes = '';
     match();
   } catch (e) { toast(e.message); }
 }
@@ -1104,18 +1140,238 @@ async function openReport(id) {
           esc(r.competition) + ' · ' + dmy(r.played_on) + (r.kickoff ? ' · ' + esc(r.kickoff) : '') + '</p>' +
         '<div class="sc"><span>' + esc(r.team_a) + '</span><b>' + r.goals_a + ' - ' + r.goals_b + '</b><span>' + esc(r.team_b) + '</span></div>' +
         '<p style="text-align:center;font-size:11px;color:#64748B">' + esc(r.status) + '</p>' +
+        (r.photo_path ? '<img class="photo" src="' + photoUrl(r.photo_path) + '" alt="تقرير مصور">' : '') +
         '<h3 style="font-size:13px;font-weight:800;margin-top:14px">' + esc(r.team_a) + '</h3>' + tbl(r.squad_a || []) +
         '<h3 style="font-size:13px;font-weight:800;margin-top:14px">' + esc(r.team_b) + '</h3>' + tbl(r.squad_b || []) +
         (r.notes ? '<div class="note">' + esc(r.notes) + '</div>' : '') +
         '<p style="margin-top:16px;font-size:9.5px;line-height:1.9;color:#64748B;text-align:center;border-top:1px solid #E2E8F0;padding-top:8px">' +
           'الدورة تحت رعاية مقدم الجوائز النائب محمد حسين الحمامي عضو مجلس النواب، ورئيس مجلس إدارة مركز شباب الحرمين المحاسب محمد شعبان</p>' +
-      '</div>');
+      '</div>' +
+      (can('match_edit') && r.status !== 'ملغية'
+        ? '<div class="card noprint"><b style="font-size:14px">ملاحظات المباراة</b>' +
+          '<textarea id="rnotes" rows="3" placeholder="أي حاجة عن المباراة">' + esc(r.notes || '') + '</textarea>' +
+          '<button class="btn" id="rnotesave">حفظ الملاحظات</button><div id="rnoteout"></div></div>' : ''));
+    if ($('rnotesave')) $('rnotesave').onclick = async () => {
+      try {
+        const rr = await rpc('tn_match_note', { p_id: id, p_notes: $('rnotes').value.trim() });
+        if (!rr || !rr.ok) { $('rnoteout').innerHTML = '<div class="err">' + esc(errMsg(rr && rr.error)) + '</div>'; return; }
+        toast('الملاحظات اتحفظت');
+        openReport(id);
+      } catch (e) { $('rnoteout').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+    };
   } catch (e) { V('<h1 class="page">تقرير المباراة</h1><div class="err">' + esc(e.message) + '</div>'); }
 }
+
+/* ============================================================
+   حذف فريق + تصدير Excel + صور وملاحظات المباراة
+   ============================================================ */
+async function delTeam(id) {
+  const t = (S.teams || []).find(x => String(x.id) === String(id)) || {};
+  const why = prompt('حذف فريق ' + (t.name || '') + '؟\n\nلو عليه مباريات: الفريق يختفي من كل القوايم، ومبارياته تتلغي وتخرج من الترتيب والهدافين (البيانات تفضل في السجل وممكن ترجّعه).\nلو مليش مباريات: يتمسح نهائي هو وكل لاعبيه.\n\nاكتب السبب (اختياري):');
+  if (why === null) return;
+  try {
+    const r = await rpc('tn_team_del', { p_team: id, p_reason: (why || '').trim() || null });
+    if (!r.ok) return toast(errMsg(r.error));
+    S.teams = await rpc('tn_teams_list');
+    toast(r.mode === 'hard'
+      ? 'اتمسح نهائي — ' + r.players + ' لاعب'
+      : 'اتشال هو و' + r.matches + ' مباراة — تقدر ترجّعه من الفرق', 4000);
+    teams();
+  } catch (e) { toast(e.message); }
+}
+async function restoreTeam(id) {
+  try {
+    const r = await rpc('tn_team_restore', { p_team: id });
+    if (!r.ok) return toast(errMsg(r.error));
+    S.teams = await rpc('tn_teams_list');
+    toast('رجع الفريق' + (r.matches_back ? ' و' + r.matches_back + ' مباراة' : ''), 4000);
+    teams();
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- صورة تقرير المباراة ---------- */
+const photoUrl = (p) => SB_URL + '/storage/v1/object/public/tn-reports/' + String(p).split('/').map(encodeURIComponent).join('/');
+function pickPhoto(el) {
+  const f = el.files && el.files[0];
+  MD.photo = f || null;
+  MD.photoPath = null;
+  const box = $('fprev');
+  if (!box) return;
+  if (!f) { box.innerHTML = ''; return; }
+  const url = URL.createObjectURL(f);
+  const nm = $('fname');
+  if (nm) nm.textContent = 'الصورة جاهزة (' + Math.round(f.size / 1024) + ' كيلوبايت) — هتتصغر وتترفع مع الحفظ';
+  box.innerHTML = '<img class="thumb" src="' + url + '" alt="معاينة">';
+}
+function shrinkImage(file, max, q) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        const r = Math.min(1, max / Math.max(img.width || max, img.height || max));
+        const w = Math.max(1, Math.round((img.width || max) * r)), h = Math.max(1, Math.round((img.height || max) * r));
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        c.toBlob(b => b ? resolve(b) : reject(new Error('مقدرتش أجهز الصورة')), 'image/jpeg', q);
+      } catch (e) { URL.revokeObjectURL(url); reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('الملف مش صورة')); };
+    img.src = url;
+  });
+}
+async function uploadPhoto(file, matchId) {
+  const blob = await shrinkImage(file, 1600, 0.85);
+  const path = 'tn/' + (matchId || 'new') + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+  const { error } = await db.storage.from('tn-reports').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (error) throw new Error(error.message || 'الرفع فشل');
+  MD.photoPath = path;
+  return path;
+}
+
+/* ---------- تصدير Excel ---------- */
+const xlDate = (v) => { if (!v) return ''; const d = new Date(v); if (isNaN(d)) return String(v); const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+async function exportExcel() {
+  toast('جاري تجهيز ملف Excel…', 8000);
+  try {
+    const d = await rpc('tn_export');
+    if (!d || !d.ok) return toast(errMsg(d && d.error));
+    const teams = [['#', 'الفريق', 'الفئة', 'الحالة', 'خطاب الاستلام', 'المدرب', 'المساعد', 'الإداري']].concat(
+      (d.teams || []).map(t => [t.id, t.name, t.competition, t.status, t.letter_received ? 'تم' : 'لا', t.coach || '', t.assistant || '', t.official || '']));
+    const players = [['#', 'الاسم', 'الفريق', 'الفئة', 'تاريخ الميلاد', 'أساسي/بديل', 'الحالة', 'الرقم القومي']].concat(
+      (d.players || []).map(p => [p.id, p.name, p.team || '', p.competition || '', p.birth || '', p.reserve ? 'بديل' : 'أساسي', p.status || '', p.nid_masked || '']));
+    const matches = [['#', 'الفئة', 'التاريخ', 'الفريق الأول', 'الفريق الثاني', 'أهداف الأول', 'أهداف الثاني', 'الحالة', 'تقرير مصور', 'ملاحظات']].concat(
+      (d.matches || []).map(m => [m.id, m.competition, m.played_on || '', m.team_a, m.team_b, m.goals_a, m.goals_b, m.status, m.photo ? 'فيه' : '', m.notes || '']));
+    const events = [['رقم المباراة', 'اللاعب', 'الفريق', 'النوع', 'العدد']].concat(
+      (d.events || []).map(e => [e.match_id, e.player, e.team || '', e.kind, e.qty]));
+    const transfers = [['اللاعب', 'من', 'إلى', 'السبب', 'إجباري', 'التاريخ']].concat(
+      (d.transfers || []).map(t => [t.player, t.from || '', t.to || '', t.reason || '', t.forced ? 'نعم' : 'لا', xlDate(t.at)]));
+    const penalties = [['اللاعب', 'النوع', 'متبقي', 'السبب', 'التاريخ', 'اتلغى في']].concat(
+      (d.penalties || []).map(p => [p.player, p.kind, p.matches_left, p.reason || '', xlDate(p.at), p.cleared_at ? xlDate(p.cleared_at) : '']));
+    const audit = [['التاريخ', 'الاسم', 'العملية', 'الجدول', 'المعرف', 'التفاصيل']].concat(
+      (d.audit || []).map(a => [xlDate(a.at), a.actor || '', a.action, a.entity || '', a.entity_id || '', a.detail ? JSON.stringify(a.detail) : '']));
+    const blob = xlsxBuild([
+      { name: 'الفرق', widths: [6, 26, 10, 10, 12, 18, 18, 18], rows: teams },
+      { name: 'اللاعبون', widths: [6, 26, 22, 10, 14, 12, 10, 18], rows: players },
+      { name: 'المباريات', widths: [6, 10, 12, 22, 22, 11, 11, 10, 12, 34], rows: matches },
+      { name: 'الأهداف والكروت', widths: [12, 26, 22, 10, 8], rows: events },
+      { name: 'الانتقالات', widths: [26, 20, 20, 26, 8, 18], rows: transfers },
+      { name: 'الإيقافات', widths: [26, 14, 8, 26, 18, 18], rows: penalties },
+      { name: 'سجل التعديلات', widths: [18, 22, 26, 14, 10, 50], rows: audit }
+    ]);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'ramadan28-' + new Date().toISOString().slice(0, 10) + '.xlsx';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast('نزل الملف على جهازك');
+  } catch (e) { toast('التصدير فشل: ' + (e.message || '')); }
+}
+
+/* ---------- كاتب ملف Excel (xlsx) من غير أي مكتبة ---------- */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+const txtEnc = (s) => new TextEncoder().encode(s);
+function zipStore(files) {
+  const parts = [], central = [];
+  let off = 0;
+  const d = new Date(), dosTime = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() / 2)) & 0xFFFF;
+  const dosDate = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+  files.forEach(f => {
+    const name = txtEnc(f.name), data = f.data, crc = crc32(data);
+    const lh = new Uint8Array(30 + name.length), v = new DataView(lh.buffer);
+    v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0, true); v.setUint16(8, 0, true);
+    v.setUint16(10, dosTime, true); v.setUint16(12, dosDate, true);
+    v.setUint32(14, crc, true); v.setUint32(18, data.length, true); v.setUint32(22, data.length, true);
+    v.setUint16(26, name.length, true); v.setUint16(28, 0, true);
+    lh.set(name, 30);
+    parts.push(lh, data);
+    const ch = new Uint8Array(46 + name.length), cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0, true);
+    cv.setUint16(10, 0, true); cv.setUint16(12, dosTime, true); cv.setUint16(14, dosDate, true);
+    cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, name.length, true); cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true); cv.setUint16(36, 0, true); cv.setUint32(38, 0, true); cv.setUint32(42, off, true);
+    ch.set(name, 46);
+    central.push(ch);
+    off += lh.length + data.length;
+  });
+  let csize = 0; central.forEach(c => { csize += c.length; });
+  const eo = new Uint8Array(22), ev = new DataView(eo.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(4, 0, true); ev.setUint16(6, 0, true);
+  ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, csize, true); ev.setUint32(16, off, true); ev.setUint16(20, 0, true);
+  return new Blob(parts.concat(central, [eo]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xmlEsc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]))
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+function colName(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function sheetXml(rows, widths) {
+  let out = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+  if (widths && widths.length) {
+    out += '<cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>';
+  }
+  out += '<sheetData>';
+  rows.forEach((row, ri) => {
+    const r = ri + 1;
+    out += '<row r="' + r + '">';
+    row.forEach((val, ci) => {
+      const ref = colName(ci + 1) + r;
+      if (val === null || val === undefined || val === '') return;
+      const st = ri === 0 ? ' s="1"' : '';
+      if (typeof val === 'number' && isFinite(val)) out += '<c r="' + ref + '"' + st + '><v>' + val + '</v></c>';
+      else out += '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(val) + '</t></is></c>';
+    });
+    out += '</row>';
+  });
+  return out + '</sheetData></worksheet>';
+}
+function xlsxBuild(sheets) {
+  const CT = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    sheets.map((s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') +
+    '</Types>';
+  const RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+    '</Relationships>';
+  const WB = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+    sheets.map((s, i) => '<sheet name="' + xmlEsc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') +
+    '</sheets></workbook>';
+  const WBR = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') +
+    '<Relationship Id="rId900" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '</Relationships>';
+  const STY = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+    '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const files = [{ name: '[Content_Types].xml', data: txtEnc(CT) }, { name: '_rels/.rels', data: txtEnc(RELS) },
+    { name: 'xl/workbook.xml', data: txtEnc(WB) }, { name: 'xl/_rels/workbook.xml.rels', data: txtEnc(WBR) },
+    { name: 'xl/styles.xml', data: txtEnc(STY) }];
+  sheets.forEach((s, i) => files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: txtEnc(sheetXml(s.rows, s.widths)) }));
+  return zipStore(files);
+}
+
 window.go = go; window.prefill = prefill; window.doTransfer = doTransfer;
 window.goTeam = goTeam; window.delPlayer = delPlayer; window.restorePlayer = restorePlayer;
 window.restoreFromReg = restoreFromReg; window.delMatch = delMatch; window.userEdit = userEdit;
-window.users = users; window.wipeScreen = wipeScreen;
+window.users = users; window.wipeScreen = wipeScreen; window.delTeam = delTeam; window.restoreTeam = restoreTeam;
+window.exportExcel = exportExcel; window.pickPhoto = pickPhoto;
 </script>
 </body>
 </html>
