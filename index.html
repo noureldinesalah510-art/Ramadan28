@@ -288,7 +288,7 @@ function toast(msg, ms) {
 const LS_CACHE = 'tn28-cache', LS_Q = 'tn28-queue';
 const READ_FNS = ['tn_me','tn_role','tn_settings','tn_teams_list','tn_teams_trash','tn_summary',
   'tn_penalties_list','tn_lookup','tn_squad','tn_top','tn_audit_list','tn_users_list',
-  'tn_matches_list','tn_match_get','tn_players_list'];
+  'tn_matches_list','tn_match_get','tn_players_list','tn_users_activity'];
 const Q_FNS = { tn_register:1, tn_save_match:1, tn_match_note:1 };
 const NET = { on: (navigator.onLine !== false), busy: false };
 let Q = [], CACHE = {}, CUR = 'home';
@@ -554,6 +554,32 @@ const NAVPERM = { check:'register', register:'register', settings:'settings', au
 const can = (p) => !!(S.perm && (S.perm.role === 'admin' || (S.perm.perms || []).indexOf(p) >= 0));
 const isAdmin = () => !!(S.perm && S.perm.role === 'admin');
 const ROLE_AR = { admin:'مدير النظام', editor:'مشرف', viewer:'مطّلع', none:'بدون صلاحية' };
+function agoText(iso) {
+  if (!iso) return '—';
+  const t = new Date(iso).getTime();
+  if (isNaN(t)) return '—';
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 0) return 'دلوقتي';
+  if (s < 60) return 'دلوقتي';
+  const m = Math.round(s / 60);
+  if (m < 60) return m === 1 ? 'قبل دقيقة' : m === 2 ? 'قبل دقيقتين' : 'قبل ' + m + ' دقيقة';
+  const h = Math.round(m / 60);
+  if (h < 24) return h === 1 ? 'قبل ساعة' : h === 2 ? 'قبل ساعتين' : 'قبل ' + h + ' ساعات';
+  const d = Math.round(h / 24);
+  if (d === 1) return 'قبل يوم';
+  if (d === 2) return 'قبل يومين';
+  if (d < 30) return 'قبل ' + d + ' يوم';
+  return dmy(iso);
+}
+/* نبضة كل دقيقة: بتقول للسيرفر إن الحساب ده جوه دلوقتي */
+let BEAT = null;
+function presenceStart() {
+  if (BEAT) return;
+  const beat = () => { if (!document.hidden) { try { rpc('tn_beat').catch(() => {}); } catch (e) {} } };
+  beat();
+  BEAT = setInterval(beat, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) beat(); });
+}
 const cleanMail = (v) => String(v == null ? '' : v).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
 const mailOf = (v) => { const t = cleanMail(v); return t.indexOf('@') >= 0 ? t : t.toLowerCase() + '@tn28.local'; };
 /* عميل منفصل تماماً لتأكيد كلمة السر — مش بيلمس جلسة الشاشة ومش بيحفظ أي حاجة */
@@ -615,7 +641,7 @@ $('lgo').onclick = async () => {
   show('boot');
   boot(data && data.user);
 };
-$('logout').onclick = async () => { await db.auth.signOut(); location.reload(); };
+$('logout').onclick = async () => { try { await rpc('tn_bye'); } catch (e) {} await db.auth.signOut(); location.reload(); };
 
 /* a stored session never goes back to the login card: login only when there is truly no session */
 (async function start() {
@@ -650,6 +676,7 @@ async function boot(user) {
     paintNav();
     go('home');
     netPaint();
+    presenceStart();
   } catch (e) {
     /* the session is valid but a data call failed: stay in the app with a retry, never bounce to login */
     show('app');
@@ -1100,15 +1127,30 @@ async function users() {
   catch (e) { if (my === SEQ) V('<h1 class="page">المستخدمون</h1><div class="err">' + esc(e.message) + '</div>'); return; }
   if (my !== SEQ) return;
   S.users = us || [];
+  let act = null;
+  if (isAdmin() || can('users')) {
+    try { const a = await rpc('tn_users_activity'); if (a && a.ok) act = a.rows || []; } catch (e) { act = null; }
+  }
+  if (my !== SEQ) return;
+  const byId = {};
+  (act || []).forEach(a => { byId[String(a.user_id)] = a; });
   const rows = S.users.map(u => {
     const p = (u.perms || []).map(k => PLABEL[k] || k).join(' · ');
-    return '<div class="li" onclick="userEdit(\'' + u.user_id + '\')" style="cursor:pointer">' +
+    const a = byId[String(u.user_id)] || {};
+    const on = !!a.online;
+    const line = act ? '<div style="flex:1 1 100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:11px;color:#64748B">' +
+      (on ? '<span class="chip g">جوه دلوقتي</span>' : '<span class="chip">مش جوه</span>') +
+      '<span>آخر دخول: ' + esc(a.last_sign_in ? agoText(a.last_sign_in) : '—') + '</span>' +
+      '<span>· آخر نشاط: ' + esc(a.last_seen ? agoText(a.last_seen) : '—') + '</span>' +
+      (a.ended_at && !on ? '<span>· خرج: ' + esc(agoText(a.ended_at)) + '</span>' : '') + '</div>' : '';
+    return '<div class="li" onclick="userEdit(\'' + u.user_id + '\')" style="cursor:pointer;flex-wrap:wrap">' +
       '<div style="flex:1"><b>' + esc(u.full_name || u.username) + '</b>' +
       '<small dir="ltr" style="display:block;text-align:right">' + esc(u.username) + '</small>' +
       '<small>' + (u.role === 'admin' ? 'كل الصلاحيات (مدير النظام)' : (p || 'بدون صلاحيات')) + '</small></div>' +
-      '<div class="l">›</div></div>';
+      '<div class="l">›</div>' + line + '</div>';
   }).join('');
   V('<h1 class="page">المستخدمون</h1><p class="sub">كل واحد بيدخل باسمه وكلمة السر، وانت اللي بتحدد يشوف ويعمل إيه</p>' +
+    (act ? '<div class="note">«جوه دلوقتي» = فيه نشاط في آخر دقيقتين. قفل التطبيق أو التاب مش بيبعت خروج للسيرفر، فالحالة بتتحدد من آخر نشاط — والخروج بيتسجل بس لما يضغط «خروج».</div>' : '') +
     '<div class="list">' + (rows || '<div class="li">مفيش مستخدمين لسه</div>') + '</div>' +
     '<div class="card"><b style="font-size:14px">مستخدم جديد</b>' +
     '<label>اسم المستخدم (إنجليزي وأرقام، من ٣ لـ ٢٤)</label><input id="uname" dir="ltr" autocapitalize="off" autocomplete="off" placeholder="ahmed">' +
