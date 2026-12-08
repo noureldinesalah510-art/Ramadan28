@@ -197,6 +197,16 @@ textarea{font-family:inherit;font-size:15px;width:100%;border:1.5px solid var(--
 .danger b:first-child{margin-top:0}
 .danger ul{margin:4px 18px 0 0;padding:0}
 .danger li{list-style:disc;font-size:12px;margin-top:2px}
+.netbar{display:flex;align-items:center;gap:8px;padding:9px 14px;font-size:12px;font-weight:700;border-bottom:1px solid rgba(0,0,0,.06)}
+.netbar.hide{display:none}
+.netbar .nt{flex:1;cursor:pointer;line-height:1.6}
+.netbar .nb{background:rgba(255,255,255,.85);border:0;border-radius:999px;padding:6px 12px;font-size:11.5px;font-weight:800;font-family:inherit;color:#7A3E00;cursor:pointer}
+.netbar.off{background:#FEF3C7;color:#92400E}
+.netbar.wait{background:#E0F2FE;color:#075985}
+.netbar.sync{background:#E0F2FE;color:#075985}
+.netbar.bad{background:#FEE2E2;color:#991B1B}
+.netbar.bad .nb{color:#991B1B}
+.qerr{margin-top:8px;background:#FEF2F2;color:#B42318;border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.7;flex:1 1 100%}
 </style>
 </head>
 <body>
@@ -239,6 +249,7 @@ textarea{font-family:inherit;font-size:15px;width:100%;border:1.5px solid var(--
     </div>
     <button class="out" id="logout">خروج</button>
   </header>
+  <div id="netbar" class="netbar hide"></div>
   <div class="printhead">
     <div class="brand"><span class="lg lg-t"></span><span class="lg lg-y"></span></div>
     <div class="ph-c"><b>الدورة الرمضانية ٢٨</b><span>مركز شباب الحرمين — منطقة المنتزه — الإسكندرية</span></div>
@@ -273,11 +284,241 @@ function toast(msg, ms) {
   document.body.appendChild(t);
   setTimeout(() => t.remove(), ms || 2600);
 }
-async function rpc(fn, args) {
-  const { data, error } = await db.rpc(fn, args || {});
-  if (error) throw new Error(error.message || 'خطأ');
-  return data;
+/* ================= أوفلاين: كاش على الموبايل + طابور رفع ================= */
+const LS_CACHE = 'tn28-cache', LS_Q = 'tn28-queue';
+const READ_FNS = ['tn_me','tn_role','tn_settings','tn_teams_list','tn_teams_trash','tn_summary',
+  'tn_penalties_list','tn_lookup','tn_squad','tn_top','tn_audit_list','tn_users_list',
+  'tn_matches_list','tn_match_get','tn_players_list'];
+const Q_FNS = { tn_register:1, tn_save_match:1, tn_match_note:1 };
+const NET = { on: (navigator.onLine !== false), busy: false };
+let Q = [], CACHE = {}, CUR = 'home';
+
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+const ckey = (fn, args) => fn + '|' + JSON.stringify(args || {});
+function cacheLoad() { CACHE = lsGet(LS_CACHE, {}) || {}; }
+function cacheSave() {
+  const ks = Object.keys(CACHE);
+  if (ks.length > 90) ks.sort((a, b) => (CACHE[a].t || 0) - (CACHE[b].t || 0)).slice(0, ks.length - 90).forEach(k => delete CACHE[k]);
+  lsSet(LS_CACHE, CACHE);
 }
+function cacheGet(fn, args) { const e = CACHE[ckey(fn, args)]; return e ? e.d : undefined; }
+function cacheSet(fn, args, d) { CACHE[ckey(fn, args)] = { t: Date.now(), d: d }; cacheSave(); }
+function cacheDrop(fn) { Object.keys(CACHE).forEach(k => { if (k.indexOf(fn + '|') === 0) delete CACHE[k]; }); cacheSave(); }
+
+const isNetErr = (e) => {
+  const m = String((e && (e.message || e.error_description)) || '') + ' ' + String((e && e.name) || '');
+  return /failed to fetch|networkerror|network error|load failed|fetch|offline|internet|timeout|timed out/i.test(m);
+};
+const uuid = () => { try { return crypto.randomUUID(); } catch (e) { return 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); } };
+
+function qLabel(fn, a) {
+  if (fn === 'tn_register') {
+    const t = (S.teams || []).find(x => String(x.id) === String(a.p_team)) || {};
+    return { t: 'لاعب: ' + (a.p_name || ''), s: (t.name || 'فريق؟') + ' — ' + (a.p_reserve ? 'بديل' : 'أساسي') };
+  }
+  if (fn === 'tn_save_match') {
+    const p = a.p || {};
+    const ev = (p.events || []).length;
+    return { t: (teamName(p.team_a) || 'فريق') + ' × ' + (teamName(p.team_b) || 'فريق'),
+      s: (p.competition || '') + ' · ' + dmy(p.played_on) + ' · ' + '@@' + (p.goals_a || 0) + '-' + (p.goals_b || 0) + '@@' + (ev ? ' · ' + ev + ' حدث' : '') };
+  }
+  return { t: 'ملاحظات مباراة #' + (a.p_id || ''), s: String(a.p_notes || '').slice(0, 70) };
+}
+function qSave() { lsSet(LS_Q, Q); }
+function qLoad() { Q = lsGet(LS_Q, []) || []; Q.forEach(i => { if (i.status === 'sending') i.status = 'wait'; }); }
+function qPending() { return Q.filter(i => i.status === 'wait' || i.status === 'sending'); }
+function qBad() { return Q.filter(i => i.status === 'refused' || i.status === 'conflict'); }
+function qAdd(fn, args) {
+  const lb = qLabel(fn, args);
+  const it = { qid: 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), fn: fn, args: args,
+    at: new Date().toISOString(), status: 'wait', idem: uuid(), label: lb.t, sub: lb.s };
+  Q.push(it); qSave(); netPaint();
+  return it;
+}
+function qDrop(qid) { Q = Q.filter(i => i.qid !== qid); qSave(); netPaint(); }
+
+/* شريط الحالة تحت الهيدر */
+function netPaint() {
+  const bar = $('netbar');
+  if (!bar) return;
+  const n = qPending().length, bad = qBad().length;
+  let cls = '', txt = '', btn = '';
+  if (NET.busy) { cls = 'sync'; txt = 'بيرفع اللي متأخر…'; }
+  else if (!NET.on) { cls = 'off'; txt = 'أوفلاين — كل حاجة بتتسجل على الموبايل' + (n ? ' · ' + n + ' مستني الرفع' : ''); if (n) btn = 'ارفع اللي متأخر'; }
+  else if (n) { cls = 'wait'; txt = n + ' حاجة مستنية ترفع'; btn = 'ارفع اللي متأخر'; }
+  else if (bad) { cls = 'bad'; txt = bad + ' حاجة محتاجة مراجعتك'; btn = 'شوفها'; }
+  if (!cls) { bar.className = 'netbar hide'; bar.innerHTML = ''; return; }
+  bar.className = 'netbar ' + cls;
+  bar.innerHTML = '<span class="nt" id="netopen">' + esc(txt) + '</span>' +
+    (btn ? '<button class="nb" id="netbtn">' + esc(btn) + '</button>' : '');
+  if ($('netopen')) $('netopen').onclick = () => go('outbox');
+  if ($('netbtn')) $('netbtn').onclick = () => { if (btn === 'شوفها') { go('outbox'); return; } syncQueue(true); };
+}
+
+/* rpc: بيقرا من الكاش لو النت واقف، وبيدخل الكتابة في الطابور */
+async function rpc(fn, args) {
+  args = args || {};
+  const isRead = READ_FNS.indexOf(fn) >= 0;
+  if (NET.on) {
+    try {
+      const { data, error } = await db.rpc(fn, args);
+      if (error) {
+        const err = new Error(error.message || 'خطأ');
+        if (isNetErr(err)) throw err;
+        if (isRead) { const c = cacheGet(fn, args); if (c !== undefined) return c; }
+        throw err;
+      }
+      if (isRead) cacheSet(fn, args, data);
+      return data;
+    } catch (e) {
+      if (!isNetErr(e)) throw e;
+      NET.on = false; netPaint();
+    }
+  }
+  if (isRead) {
+    const c = cacheGet(fn, args);
+    if (c !== undefined) return c;
+    throw new Error('مفيش نت، والشاشة دي محتاجة تحميل من السيرفر أول مرة');
+  }
+  if (Q_FNS[fn]) return qQueue(fn, args);
+  throw new Error('الخطوة دي محتاجة نت — النت واقف دلوقتي');
+}
+
+function qQueue(fn, args) {
+  const it = qAdd(fn, args);
+  if (fn === 'tn_register') {
+    let info = null;
+    try { info = nidInfo(String(args.p_nid || '')); } catch (e) { info = null; }
+    return { ok: true, _queued: true, qid: it.qid, team: teamName(args.p_team),
+      category: info ? info.cat : '', age: info ? info.age : null, is_reserve: !!args.p_reserve };
+  }
+  if (fn === 'tn_save_match') return { ok: true, _queued: true, qid: it.qid, id: null };
+  return { ok: true, _queued: true, qid: it.qid };
+}
+
+function qReason(out) {
+  const e = out && out.error;
+  const t = (id) => { const x = (S.teams || []).find(y => String(y.id) === String(id)); return x ? x.name : 'فريق تاني'; };
+  if (e === 'exists') return 'الرقم القومي ده مسجل بالفعل في ' + t(out.team_id) + ' — اللاعب موجود في الدورة، مش هينفع يتسجل تاني.';
+  if (e === 'deleted') return 'اللاعب ده متشطب قبل كده' + (out.name ? ' (' + out.name + ')' : '') + ' — ارجعه من ملف فريقه بدل ما تسجله من جديد.';
+  if (e === 'full') return 'الفريق كامل — مفيش مكان في ' + (out.kind || 'اللاعبين') + ' (الحد ' + (out.cap || '') + ').';
+  if (e === 'need_confirm') return 'محتاج تأكيد تعارض المادتين ٢٠ و ٢١ — سجله من شاشة التسجيل عشان توافق.';
+  if (e === 'team_out') return 'الفريق خرج من الدورة — مش هينفع التسجيل فيه.';
+  if (e === 'bad_nid') return 'الرقم القومي مش صح — راجعه وأعد التسجيل.';
+  if (e === 'locked_match') return 'المباراة معتمدة خلاص — مش هينفع تتعدل.';
+  if (e === 'not_allowed') return 'حسابك مش معاه صلاحية الخطوة دي على السيرفر.';
+  if (e === 'auth') return 'الجلسة انتهت — اقفل وادخل تاني، وبعدها ارفع.';
+  return errMsg(e) || 'السيرفر رفض العملية';
+}
+
+async function qSend(it) {
+  let fn = it.fn, args = it.args, res;
+  if (fn === 'tn_register') { fn = 'tn_register_q'; args = Object.assign({}, it.args, { p_idem: it.idem }); }
+  else if (fn === 'tn_save_match') args = { p: Object.assign({}, it.args.p, { idem: it.idem }) };
+  res = await db.rpc(fn, args);
+  if (res.error) {
+    const m = String(res.error.message || '');
+    if (isNetErr(res.error)) { const e = new Error(m || 'fetch'); e._net = true; throw e; }
+    if (fn === 'tn_register_q' && /could not find|does not exist|PGRST202|schema cache/i.test(m)) {
+      res = await db.rpc('tn_register', it.args);          /* السكريبت الجديد مش متشغل */
+      if (res.error) throw new Error(String(res.error.message || 'خطأ'));
+      return res.data;
+    }
+    throw new Error(m || 'خطأ');
+  }
+  return res.data;
+}
+
+async function findDupMatch(p) {
+  const a = teamName(p.team_a), b = teamName(p.team_b), d = String(p.played_on || '').slice(0, 10);
+  try {
+    const ms = await rpc('tn_matches_list', { p_limit: 60 });
+    return (ms || []).find(m => String(m.played_on || '').slice(0, 10) === d && m.status !== 'ملغية' &&
+      ((m.team_a === a && m.team_b === b) || (m.team_a === b && m.team_b === a)));
+  } catch (e) { return null; }
+}
+
+async function syncQueue(manual) {
+  if (NET.busy) return;
+  if (!NET.on && navigator.onLine !== false) NET.on = true;   /* الشبكة رجعت من غير ما نسمع الحدث */
+  if (!qPending().length) { if (manual) toast('مفيش حاجة مستنية'); return; }
+  if (!NET.on) { if (manual) toast('لسه مفيش نت — هيرفع لوحده أول ما يرجع'); return; }
+  NET.busy = true; netPaint();
+  let done = 0, bad = 0;
+  try {
+    for (const it of Q.slice()) {
+      if (it.status !== 'wait') continue;
+      it.status = 'sending'; qSave(); netPaint();
+      if (it.fn === 'tn_save_match' && !it.force && !(it.args.p || {}).id) {
+        const dup = await findDupMatch(it.args.p || {});
+        if (dup) {
+          it.status = 'conflict'; bad++;
+          it.err = 'المباراة دي مسجلة خلاص على السيرفر (' + dup.team_a + ' × ' + dup.team_b + ' · ' + dmy(dup.played_on) + '). مش هترفع تاني لوحدها — راجعها الأول.';
+          qSave(); netPaint(); continue;
+        }
+      }
+      let out;
+      try { out = await qSend(it); }
+      catch (e) {
+        if (isNetErr(e)) { it.status = 'wait'; NET.on = false; qSave(); netPaint(); if (manual) toast('النت قطع في النص — الباقي هيرفع لوحده'); return; }
+        it.status = 'refused'; it.err = e.message || 'خطأ'; bad++; qSave(); netPaint(); continue;
+      }
+      if (out && out.ok === false) {
+        it.status = (out.error === 'exists' || out.error === 'deleted') ? 'conflict' : 'refused';
+        it.err = qReason(out); bad++; qSave(); netPaint(); continue;
+      }
+      Q = Q.filter(x => x.qid !== it.qid); done++; qSave(); netPaint();
+      if (it.fn === 'tn_register') { cacheDrop('tn_squad'); cacheDrop('tn_teams_list'); }
+      if (it.fn === 'tn_save_match') { cacheDrop('tn_matches_list'); cacheDrop('tn_summary'); }
+    }
+  } finally { NET.busy = false; qSave(); netPaint(); }
+  if (done) {
+    toast(done + ' اترفع' + (bad ? ' · ' + bad + ' محتاج مراجعة' : ''));
+    if (CUR === 'home') home(); else if (CUR === 'match') match(); else if (CUR === 'team') team();
+    else if (CUR === 'teams') teams(); else if (CUR === 'outbox') outbox();
+  } else if (bad) toast(bad + ' حاجة محتاجة مراجعتك — شوف «اللي مستني الرفع»');
+}
+
+/* ---------- شاشة الطابور ---------- */
+function outbox() {
+  const n = qPending().length, bad = qBad().length;
+  const chip = (st) => st === 'wait' ? '<span class="chip o">مستني الرفع</span>'
+    : st === 'sending' ? '<span class="chip o">بيرفع…</span>'
+    : st === 'conflict' ? '<span class="chip p">محتاج قرار</span>' : '<span class="chip r">اترفض</span>';
+  const rows = Q.slice().sort((a, b) => (a.at < b.at ? -1 : 1)).map(i => {
+    const btns = i.status === 'wait' || i.status === 'sending' ? '<button class="mini r" onclick="qDrop(\'' + i.qid + '\')">شيلها</button>'
+      : i.status === 'conflict' && i.fn === 'tn_save_match' ? '<button class="mini ok" onclick="qForce(\'' + i.qid + '\')">ارفعها برضه</button><button class="mini r" onclick="qDrop(\'' + i.qid + '\')">شيلها</button>'
+      : '<button class="mini r" onclick="qDrop(\'' + i.qid + '\')">شيلها</button>';
+    return '<div class="li" style="flex-wrap:wrap">' +
+      '<div style="flex:1 1 100%;display:flex;justify-content:space-between;align-items:center;gap:6px">' +
+        '<b style="font-size:13px">' + esc(i.label) + '</b>' + chip(i.status) + '</div>' +
+      '<div style="flex:1 1 100%;font-size:11.5px;color:#64748B;margin-top:2px">' + esc(i.sub).replace(/@@([0-9]+-[0-9]+)@@/g, '<span class="num">$1</span>') + '</div>' +
+      '<div style="flex:1 1 100%;display:flex;gap:6px;align-items:center;margin-top:6px">' +
+        '<span class="num" style="font-size:11px;color:#94A3B8">' + new Date(i.at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) + '</span>' +
+        '<span style="flex:1"></span>' + btns + '</div>' +
+      (i.err ? '<div class="qerr">' + esc(i.err) + '</div>' : '') + '</div>';
+  }).join('');
+  V('<h1 class="page">اللي مستني الرفع</h1><p class="sub">اللي اتسجل على الموبايل ولسه مش على السيرفر</p>' +
+    '<div class="card"><div class="note">اللي هنا محفوظ على الموبايل بس. أول ما النت يرجع بيرفع لوحده بالترتيب، أو اضغط الزرار تحت.</div>' +
+    (n ? '<button class="btn" id="oboxgo">ارفع اللي متأخر (' + n + ')</button>' : '') +
+    (!Q.length ? '<div class="note" style="background:#ECFDF5;color:#047857">مفيش حاجة مستنية — كل حاجة مرفوعة.</div>' : '') +
+    (!n && bad ? '<div class="note">مفيش حاجة مستنية ترفع — اللي تحت محتاج قرارك انت.</div>' : '') +
+    (bad ? '<div class="note o">' + bad + ' حاجة السيرفر رفضها أو محتاجة قرارك — السبب مكتوب تحت كل واحدة.</div>' : '') + '</div>' +
+    '<div class="list">' + (rows || '<div class="li">فاضي</div>') + '</div>' +
+    '<button class="btn gh" onclick="go(\'more\')">رجوع</button>');
+  if ($('oboxgo')) $('oboxgo').onclick = () => syncQueue(true);
+}
+function qForce(qid) {
+  const it = Q.find(i => i.qid === qid); if (!it) return;
+  it.status = 'wait'; it.force = true; it.err = ''; qSave(); netPaint(); outbox(); syncQueue(true);
+}
+window.outbox = outbox; window.qForce = qForce; window.qDrop = qDrop;
+
+cacheLoad(); qLoad();
+window.addEventListener('online', () => { NET.on = true; netPaint(); syncQueue(false); });
+window.addEventListener('offline', () => { NET.on = false; netPaint(); });
+setInterval(() => { if (NET.on && !NET.busy && qPending().length) syncQueue(false); }, 30000);
 const ERR = {
   auth:'لازم تدخل الأول', not_allowed:'مش مسموح لك بالخطوة دي',
   bad_nid:'الرقم القومي مش صح (١٤ رقم وتاريخ ميلاد سليم)',
@@ -366,7 +607,11 @@ $('lgo').onclick = async () => {
   $('lgo').disabled = true;
   const { data, error } = await db.auth.signInWithPassword({ email: mailOf($('lmail').value), password: $('lpass').value });
   $('lgo').disabled = false;
-  if (error) { $('lerr').textContent = 'الإيميل أو كلمة السر مش صح'; $('lerr').classList.remove('hide'); return; }
+  if (error) {
+    const why = authReason(error);
+    $('lerr').textContent = why === 'wrong' ? 'الإيميل أو كلمة السر مش صح' : why;
+    $('lerr').classList.remove('hide'); return;
+  }
   show('boot');
   boot(data && data.user);
 };
@@ -386,9 +631,13 @@ async function boot(user) {
     try { await loadMe(); }
     catch (e) {
       if (!isAuthErr(e)) throw e;
-      const { data } = await db.auth.refreshSession();   /* expired access token: renew once, then retry */
-      if (!data || !data.session) { show('login'); return; }
-      S.me = data.session.user; await loadMe();
+      const c = cacheGet('tn_me', {});                   /* أوفلاين والتوكن قديم: نكمل بالصلاحيات المحفوظة */
+      if (c) { S.perm = c; S.role = (c && c.role) || 'none'; }
+      else {
+        const { data } = await db.auth.refreshSession();  /* expired access token: renew once, then retry */
+        if (!data || !data.session) { show('login'); return; }
+        S.me = data.session.user; await loadMe();
+      }
     }
     if (S.role === 'none') {
       show('login');
@@ -400,6 +649,7 @@ async function boot(user) {
     show('app');
     paintNav();
     go('home');
+    netPaint();
   } catch (e) {
     /* the session is valid but a data call failed: stay in the app with a retry, never bounce to login */
     show('app');
@@ -418,7 +668,9 @@ function go(name) {
     return;
   }
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === name));
-  ({ home, check, register, match, more, teams, top: topScorers, settings, audit, team, users }[name] || home)();
+  CUR = name;
+  netPaint();
+  ({ home, check, register, match, more, teams, top: topScorers, settings, audit, team, users, outbox }[name] || home)();
   window.scrollTo(0, 0);
 }
 const V = (html) => { $('view').innerHTML = html; };
@@ -570,6 +822,15 @@ async function savePlayer(confirmFlag) {
   $('rout').innerHTML = '';
   try {
     let r = await rpc('tn_register', { p_nid: nid, p_name: name, p_team: Number(team), p_reserve: res, p_confirm: !!confirmFlag });
+    if (r && r._queued) {
+      $('rout').innerHTML = '<div class="card" style="border-color:#F2C94C;background:#FFFBEB">' +
+        '<div class="chead"><div class="mark" style="background:#F2C94C;color:#7A3E00">⏳</div>' +
+        '<div><b>اتسجل على الموبايل — لسه مش على السيرفر</b><small>' + esc(name) + ' — ' + esc(r.team || '') + '</small></div></div>' +
+        '<div class="note o">مستني الرفع. لو قفلت الصفحة مش هيضيع، وهيرفع لوحده أول ما النت يرجع.</div>' +
+        '<button class="btn gh" onclick="go(\'outbox\')">شوف اللي مستني الرفع</button></div>';
+      $('rname').value = ''; $('rnid').value = ''; $('rinfo').innerHTML = '';
+      return;
+    }
     if (r.ok === false && r.error === 'need_confirm') {
       const w = r.warning || {};
       if (!confirm('تعارض بين المادتين ٢٠ و ٢١:\n' + (w.clause20 || '') + '\n' + (w.clause21 || '') + '\n\nتكمل؟ القرار بيتسجل باسمك.')) return;
@@ -730,6 +991,8 @@ async function audit() {
 function more() {
   const row = (fn, label, sub) => '<div class="li" onclick="' + fn + '" style="cursor:pointer"><div style="flex:1"><b>' + label + '</b><small>' + sub + '</small></div><div class="l">›</div></div>';
   const rows = [];
+  const qn = qPending().length + qBad().length;
+  rows.push(row("go('outbox')", 'اللي مستني الرفع' + (qn ? ' (' + qn + ')' : ''), qn ? 'فيه حاجات محفوظة على الموبايل لسه' : 'كله مرفوع'));
   rows.push(row("go('teams')", 'الفرق', 'ملف كل فريق واللاعبين'));
   rows.push(row("go('top')", 'الهدافون', 'من المباريات المعتمدة'));
   if (can('settings')) rows.push(row("go('settings')", 'إعدادات الدورة', 'الحدود والمواد'));
@@ -776,6 +1039,13 @@ async function team() {
     (gone.length ? '<div class="card"><b style="font-size:14px">المشطوبون (' + gone.length + ')</b>' +
       '<div class="note">دول مش محسوبين في الفريق ولا في الإحصائيات. تقدر ترجعهم طالما فيه مكان.</div>' +
       '<div class="rows">' + gone.map(goneRow).join('') + '</div></div>' : '') +
+    (Q.filter(i => i.fn === 'tn_register' && String(i.args.p_team) === String(TEAMID)).length
+      ? '<div class="card" style="border-color:#F2C94C;background:#FFFBEB"><b style="font-size:14px">مستني الرفع (' +
+        Q.filter(i => i.fn === 'tn_register' && String(i.args.p_team) === String(TEAMID)).length + ')</b>' +
+        '<div class="note o">دول متسجلين على الموبايل بس، لسه مش على السيرفر.</div><div class="rows">' +
+        Q.filter(i => i.fn === 'tn_register' && String(i.args.p_team) === String(TEAMID)).map(i =>
+          '<div class="row"><span>' + esc(i.args.p_name || '') + '</span><b>' + (i.args.p_reserve ? 'بديل' : 'أساسي') + '</b></div>').join('') +
+        '</div><button class="btn gh" onclick="go(\'outbox\')">شوف الطابور</button></div>' : '') +
     (can('team_delete') ? '<button class="btn" style="background:#B42318" onclick="delTeam(' + TEAMID + ')">حذف الفريق</button>' : '') +
     '<button class="btn gh" onclick="go(\'teams\')">رجوع للفرق</button>');
 }
@@ -1040,8 +1310,18 @@ async function loadMatches() {
   try {
     const ms = await rpc('tn_matches_list', { p_limit: 60 });
     if (my !== SEQ || !$('mlist')) return;
-    if (!ms.length) { $('mlist').innerHTML = '<div class="card"><div class="note">مفيش مباريات مسجلة لسه.</div></div>'; return; }
-    $('mlist').innerHTML = '<div class="list">' + ms.map(m => {
+    const pend = Q.filter(i => i.fn === 'tn_save_match');
+    const pendHtml = pend.map(i => '<div class="li" style="flex-wrap:wrap;background:#FFFBEB">' +
+      '<div style="flex:1 1 100%;display:flex;justify-content:space-between;align-items:center">' +
+        '<b>' + esc(teamName((i.args.p || {}).team_a)) + ' × ' + esc(teamName((i.args.p || {}).team_b)) + '</b>' +
+        '<b class="num" style="font-size:16px">' + ((i.args.p || {}).goals_a || 0) + ' - ' + ((i.args.p || {}).goals_b || 0) + '</b></div>' +
+      '<div style="flex:1 1 100%;display:flex;gap:6px;align-items:center;font-size:11px;color:#64748B">' +
+        '<span>' + esc((i.args.p || {}).competition || '') + '</span><span>·</span>' +
+        '<span class="num">' + dmy((i.args.p || {}).played_on) + '</span>' +
+        '<span class="chip o">مستني الرفع</span><span style="flex:1"></span>' +
+        '<button class="mini" onclick="go(\'outbox\')">التفاصيل</button></div></div>').join('');
+    if (!ms.length && !pend.length) { $('mlist').innerHTML = '<div class="card"><div class="note">مفيش مباريات مسجلة لسه.</div></div>'; return; }
+    $('mlist').innerHTML = '<div class="list">' + pendHtml + ms.map(m => {
       const draft = m.status === 'مسودة';
       return '<div class="li" style="flex-wrap:wrap">' +
         '<div style="flex:1 1 100%;display:flex;justify-content:space-between;align-items:center">' +
@@ -1159,6 +1439,7 @@ async function saveMatch() {
     if (q > 0) events.push({ player_id: +pid, kind: k, qty: q });
   }));
   const notes = $('fnotes') ? $('fnotes').value.trim() : (MD.notes || '');
+  if (MD.photo && !NET.on) { toast('الصورة محتاجة نت — المباراة هتتحفظ من غيرها', 5000); MD.photo = null; }
   let photo = MD.photoPath || null;
   if (MD.photo) {
     try { toast('جاري رفع الصورة…', 8000); photo = await uploadPhoto(MD.photo, MD.id); }
@@ -1169,6 +1450,17 @@ async function saveMatch() {
     notes: notes || null, photo_path: photo };
   try {
     const r = await rpc('tn_save_match', { p: payload });
+    if (r && r._queued) {
+      MD.photo = null; MD.notes = '';
+      toast('اتحفظت على الموبايل — مستنية الرفع', 4000);
+      V('<h1 class="page">المباراة اتحفظت على الموبايل</h1><p class="sub">لسه مش على السيرفر — هترفع لوحدها أول ما النت يرجع</p>' +
+        '<div class="card" style="border-color:#F2C94C;background:#FFFBEB"><div class="chead"><div class="mark" style="background:#F2C94C;color:#7A3E00">⏳</div>' +
+        '<div><b>' + esc(teamName(MD.a)) + ' × ' + esc(teamName(MD.b)) + '</b><small>' + esc(MD.comp) + ' · ' + dmy(MD.date) + '</small></div></div>' +
+        '<div class="note o">هتلاقيها في قائمة المباريات بعلامة «مستني الرفع». لو النت رجع والسيرفر رفضها، السبب هيظهر في «اللي مستني الرفع».</div></div>' +
+        '<button class="btn" onclick="go(\'outbox\')">شوف اللي مستني الرفع</button>' +
+        '<button class="btn gh" onclick="match()">رجوع للمباريات</button>');
+      return;
+    }
     if (!r.ok) return toast(errMsg(r.error));
     toast('تم حفظ المباراة — محتاجة اعتماد');
     MD.pl = null; MD.photo = null; MD.photoPath = null; MD.notes = '';
@@ -1431,6 +1723,10 @@ function xlsxBuild(sheets) {
 window.go = go; window.prefill = prefill; window.doTransfer = doTransfer;
 window.goTeam = goTeam; window.delPlayer = delPlayer; window.restorePlayer = restorePlayer;
 window.restoreFromReg = restoreFromReg; window.delMatch = delMatch; window.userEdit = userEdit;
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+}
+window.syncQueue = syncQueue; window.netPaint = netPaint;
 window.users = users; window.wipeScreen = wipeScreen; window.delTeam = delTeam; window.restoreTeam = restoreTeam;
 window.exportExcel = exportExcel; window.pickPhoto = pickPhoto;
 </script>
