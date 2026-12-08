@@ -30,6 +30,11 @@ label{display:block;font-size:12px;color:var(--muted);margin:14px 2px 6px}
 
 /* login */
 #login{min-height:100dvh;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,#0B0F14,#121821 42%,var(--paper) 42%)}
+#boot{min-height:100dvh;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,#0B0F14,#121821 42%,var(--paper) 42%)}
+#boot .brand{display:flex;align-items:center;justify-content:center;gap:12px}
+#boot .lg-t{width:98px;height:126px;background-color:var(--ink);background-image:var(--lg-t);background-size:auto 88%;background-repeat:no-repeat;background-position:center;border-radius:16px}
+#boot .lg-y{width:110px;height:110px;background-color:#fff;background-image:var(--lg-y);background-repeat:no-repeat;background-position:center;background-size:contain;border:1px solid var(--line);border-radius:50%}
+#boot .bsub{margin-top:14px;text-align:center;font-size:12px;color:var(--muted);font-weight:700}
 .lcard{width:100%;max-width:380px;background:#fff;border-radius:20px;padding:22px;box-shadow:0 12px 40px rgba(11,15,20,.18)}
 .lhead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .lhead img{width:44px;height:44px;object-fit:contain;border-radius:10px;background:#fff}
@@ -174,7 +179,17 @@ select,input[type=date],input[type=time],input[type=number]{width:100%;padding:1
 </head>
 <body>
 
-<div id="login">
+<div id="boot">
+  <div>
+    <div class="brand">
+      <span class="lg-t" role="img" aria-label="شعار الدورة الرمضانية"></span>
+      <span class="lg-y" role="img" aria-label="شعار مديرية الشباب والرياضة"></span>
+    </div>
+    <div class="bsub">جاري التحميل…</div>
+  </div>
+</div>
+
+<div id="login" class="hide">
   <div class="lcard">
     <div class="lhead">
       <div class="brand">
@@ -220,7 +235,9 @@ select,input[type=date],input[type=time],input[type=number]{width:100%;padding:1
 <script>
 const SB_URL = 'https://kqizvlplqcnilmonwoxk.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtxaXp2bHBscWNuaWxtb253b3hrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTc0MzEsImV4cCI6MjExMTM5MzQzMX0.VFkNz9qF3dCDqKwlKKtvAy-rfu56HcYmESBabSQUAAI';
-const db = supabase.createClient(SB_URL, SB_KEY);
+const db = supabase.createClient(SB_URL, SB_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'tn28-auth' }
+});
 
 const S = { role:'none', settings:{}, teams:[], me:null };
 let SEQ = 0;
@@ -252,34 +269,56 @@ const ERR = {
 const errMsg = (e) => ERR[e] || e || 'حصل خطأ';
 
 /* ---------- boot ---------- */
-db.auth.getSession().then(({ data }) => {
-  if (data && data.session) boot(); else $('login').classList.remove('hide');
-});
+const VIEWS = ['boot', 'login', 'app'];
+const show = (id) => { VIEWS.forEach(k => $(k).classList.toggle('hide', k !== id)); };
+const isAuthErr = (e) => /jwt|token|401|auth/i.test(String((e && e.message) || e));
+
+/* a sign-out in another tab or a dead refresh token lands here, nothing else does */
+db.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_OUT') show('login'); });
+
 $('lgo').onclick = async () => {
   $('lerr').classList.add('hide');
   $('lgo').disabled = true;
-  const { error } = await db.auth.signInWithPassword({ email: $('lmail').value.trim(), password: $('lpass').value });
+  const { data, error } = await db.auth.signInWithPassword({ email: $('lmail').value.trim(), password: $('lpass').value });
   $('lgo').disabled = false;
   if (error) { $('lerr').textContent = 'الإيميل أو كلمة السر مش صح'; $('lerr').classList.remove('hide'); return; }
-  boot();
+  show('boot');
+  boot(data && data.user);
 };
 $('logout').onclick = async () => { await db.auth.signOut(); location.reload(); };
 
-async function boot() {
+/* a stored session never goes back to the login card: login only when there is truly no session */
+(async function start() {
+  let session = null;
+  try { session = (await db.auth.getSession()).data.session; } catch (e) { session = null; }
+  if (!session) { show('login'); return; }
+  boot(session.user);
+})();
+
+async function boot(user) {
   try {
-    S.me = (await db.auth.getUser()).data.user;
-    S.role = await rpc('tn_role');
+    S.me = user || null;
+    try { S.role = await rpc('tn_role'); }
+    catch (e) {
+      if (!isAuthErr(e)) throw e;
+      const { data } = await db.auth.refreshSession();   /* expired access token: renew once, then retry */
+      if (!data || !data.session) { show('login'); return; }
+      S.me = data.session.user; S.role = await rpc('tn_role');
+    }
     if (S.role === 'none') {
-      $('login').classList.remove('hide'); $('app').classList.add('hide');
+      show('login');
       $('lerr').innerHTML = 'حسابك مش مضاف للنظام.<br>ابعت الرقم ده لمدير النظام:<br><b style="direction:ltr;display:block;margin-top:6px" class="num">' + (S.me && S.me.id || '') + '</b>';
       $('lerr').classList.remove('hide'); return;
     }
     S.settings = await rpc('tn_settings');
     S.teams = await rpc('tn_teams_list');
-    $('login').classList.add('hide'); $('app').classList.remove('hide');
+    show('app');
     go('home');
   } catch (e) {
-    $('lerr').textContent = 'مشكلة في الاتصال: ' + e.message; $('lerr').classList.remove('hide');
+    /* the session is valid but a data call failed: stay in the app with a retry, never bounce to login */
+    show('app');
+    $('view').innerHTML = '<h1 class="page">تعذر تحميل البيانات</h1><p class="sub">' + esc(e.message) + '</p>' +
+      '<button class="btn" style="margin-top:14px" onclick="location.reload()">إعادة المحاولة</button>';
   }
 }
 
