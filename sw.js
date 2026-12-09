@@ -1,5 +1,5 @@
-/* الدورة الرمضانية ٢٨ — service worker */
-const V = 'tn28-v3';
+/* الدورة الرمضانية ٢٨ — service worker: بيخلي التطبيق يفتح من غير نت */
+const V = 'tn28-v4';
 const SHELL = ['./', './index.html', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'];
 
 self.addEventListener('install', (e) => {
@@ -25,7 +25,7 @@ self.addEventListener('fetch', (e) => {
   try { url = new URL(req.url); } catch (err) { return; }
   const same = url.origin === self.location.origin;
   const cdn = url.hostname === 'cdn.jsdelivr.net';
-  if (!same && !cdn) return;
+  if (!same && !cdn) return;                 // أي نداء للسيرفر (Supabase) يعدي على النت زي ما هو
   if (same && (url.pathname.indexOf('/auth/v1') === 0 || url.pathname.indexOf('/rest/v1') === 0)) return;
 
   if (req.mode === 'navigate') {

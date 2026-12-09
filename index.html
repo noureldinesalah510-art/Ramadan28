@@ -328,25 +328,108 @@ function toast(msg, ms) {
   setTimeout(() => t.remove(), ms || 2600);
 }
 /* ================= أوفلاين: كاش على الموبايل + طابور رفع ================= */
-const LS_CACHE = 'tn28-cache', LS_Q = 'tn28-queue';
+const LS_CACHE = 'tn28-cache', LS_Q = 'tn28-queue';   /* أسماء قديمة: بتتمسح مرة واحدة عند الفتح */
+/* اللي مسموح يتخزن على الموبايل: ردود مفيهاش أي بيانات شخصية. tn_lookup و tn_squad و tn_players_list
+   ممنوعين لأن الأولى فيها الرقم القومي كامل والتانية فيها جزء منه. */
+const CACHE_OK = { tn_me:1, tn_role:1, tn_settings:1, tn_teams_list:1, tn_summary:1,
+                   tn_matches_list:1, tn_match_get:1, tn_standings:1, tn_top:1, tn_penalties_list:1 };
+let NS = '';                                  /* معرّف الحساب اللي داخل دلوقتي */
+const cKey = () => LS_CACHE + (NS ? ':' + NS : '');
+const qKey = () => LS_Q + (NS ? ':' + NS : '');
 const READ_FNS = ['tn_me','tn_role','tn_settings','tn_teams_list','tn_teams_trash','tn_summary',
   'tn_penalties_list','tn_lookup','tn_squad','tn_top','tn_audit_list','tn_users_list',
   'tn_matches_list','tn_match_get','tn_players_list','tn_users_activity','tn_standings','tn_team_get'];
-const Q_FNS = { tn_register:1, tn_save_match:1, tn_match_note:1 };
+const Q_FNS = { tn_save_match:1, tn_match_note:1 };   /* تسجيل اللاعب مش هنا: فيه رقم قومي */
 const NET = { on: (navigator.onLine !== false), busy: false };
 let Q = [], CACHE = {}, CUR = 'home';
 
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 const ckey = (fn, args) => fn + '|' + JSON.stringify(args || {});
-function cacheLoad() { CACHE = lsGet(LS_CACHE, {}) || {}; }
+/* ---------- تنضيف النسخة القديمة: أرقام قومية كانت متخزنة ---------- */
+function purgeLegacy() {
+  var rec = null;
+  try { rec = JSON.parse(localStorage.getItem('tn28-fix1') || 'null'); } catch (e) { rec = null; }
+  if (rec) return;                                  /* اتعمل مرة واحدة خلاص */
+  var dropped = 0, kept = [];
+  try {
+    var raw = localStorage.getItem(LS_Q);
+    if (raw) {
+      var arr = JSON.parse(raw) || [];
+      arr.forEach(function (it) {
+        if (!it || typeof it !== 'object') return;
+        if (it.fn === 'tn_register') dropped++;      /* ده اللي فيه الرقم القومي */
+        else if (it.fn) kept.push(it);
+      });
+    }
+  } catch (e) {}
+  try { localStorage.removeItem(LS_Q); } catch (e) {}
+  try { localStorage.removeItem(LS_CACHE); } catch (e) {}
+  if (kept.length) { try { localStorage.setItem('tn28-legacy-q', JSON.stringify(kept)); } catch (e) {} }
+  try { localStorage.setItem('tn28-fix1', JSON.stringify({ dropped: dropped, kept: kept.length, at: new Date().toISOString() })); } catch (e) {}
+}
+
+function setNs(uid) {
+  NS = uid ? String(uid).replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) : '';
+  CACHE = {}; Q = [];
+  cacheLoad(); qLoad();
+  dropOtherCaches();
+  mergeLegacyQueue();
+  netPaint();
+}
+function dropOtherCaches() {
+  try {
+    var ks = [], i;
+    for (i = 0; i < localStorage.length; i++) ks.push(localStorage.key(i));
+    ks.forEach(function (k) { if (k && k.indexOf(LS_CACHE + ':') === 0 && k !== cKey()) localStorage.removeItem(k); });
+  } catch (e) {}
+}
+function mergeLegacyQueue() {
+  if (!NS) return;
+  var raw = null;
+  try { raw = JSON.parse(localStorage.getItem('tn28-legacy-q') || 'null'); } catch (e) { raw = null; }
+  if (!raw || !raw.length) return;
+  raw.forEach(function (it) { if (it && it.fn && it.fn !== 'tn_register') Q.push(it); });
+  qSave();
+  try { localStorage.removeItem('tn28-legacy-q'); } catch (e) {}
+}
+function clearCacheNow() {
+  try { localStorage.removeItem(cKey()); } catch (e) {}
+  CACHE = {};
+}
+function fixNotice() {
+  var raw = null;
+  try { raw = JSON.parse(localStorage.getItem('tn28-fix1') || 'null'); } catch (e) { raw = null; }
+  if (!raw || raw.ack) return '';
+  var parts = [];
+  if (raw.dropped) parts.push('اتمسح من الموبايل ' + raw.dropped + ' تسجيل لاعب كان محفوظ وفيه رقم قومي. لازم يتسجل تاني من شاشة «تسجيل لاعب»، والتسجيل بقى محتاج نت.');
+  if (raw.kept) parts.push('و' + raw.kept + ' مباراة كانت مستنية الرفع من نسخة قديمة، اتنقلت لطابورك وهترفع لوحدها.');
+  if (!parts.length) parts.push('اتنضف من الموبايل أي بيانات قديمة كانت متخزنة.');
+  return '<div class="card" style="border-color:#F2C94C;background:#FFFBEB" id="fixcard">' +
+    '<div class="chead"><div class="mark" style="background:#F2C94C;color:#7A3E00">!</div>' +
+    '<div><b>تنضيف مرة واحدة</b><small>النسخة دي مبتحفظش أرقام قومية على الموبايل</small></div></div>' +
+    '<div class="note o" style="line-height:1.9">' + parts.join('<br>') + '</div>' +
+    '<button class="btn gh" onclick="ackFix()">تمام</button></div>';
+}
+function ackFix() {
+  try { var raw = JSON.parse(localStorage.getItem('tn28-fix1') || '{}'); raw.ack = true; localStorage.setItem('tn28-fix1', JSON.stringify(raw)); } catch (e) {}
+  var el = $('fixcard'); if (el) el.remove();
+}
+
+function cacheLoad() {
+  CACHE = lsGet(cKey(), {}) || {};
+  Object.keys(CACHE).forEach(k => { if (!CACHE_OK[k.split('|')[0]]) delete CACHE[k]; });
+}
 function cacheSave() {
   const ks = Object.keys(CACHE);
   if (ks.length > 90) ks.sort((a, b) => (CACHE[a].t || 0) - (CACHE[b].t || 0)).slice(0, ks.length - 90).forEach(k => delete CACHE[k]);
-  lsSet(LS_CACHE, CACHE);
+  lsSet(cKey(), CACHE);
 }
 function cacheGet(fn, args) { const e = CACHE[ckey(fn, args)]; return e ? e.d : undefined; }
-function cacheSet(fn, args, d) { CACHE[ckey(fn, args)] = { t: Date.now(), d: d }; cacheSave(); }
+function cacheSet(fn, args, d) {
+  if (!CACHE_OK[fn]) return;                  /* ردود فيها بيانات شخصية مش بتتخزن */
+  CACHE[ckey(fn, args)] = { t: Date.now(), d: d }; cacheSave();
+}
 function cacheDrop(fn) { Object.keys(CACHE).forEach(k => { if (k.indexOf(fn + '|') === 0) delete CACHE[k]; }); cacheSave(); }
 
 const isNetErr = (e) => {
@@ -368,8 +451,8 @@ function qLabel(fn, a) {
   }
   return { t: 'ملاحظات مباراة #' + (a.p_id || ''), s: String(a.p_notes || '').slice(0, 70) };
 }
-function qSave() { lsSet(LS_Q, Q); }
-function qLoad() { Q = lsGet(LS_Q, []) || []; Q.forEach(i => { if (i.status === 'sending') i.status = 'wait'; }); }
+function qSave() { lsSet(qKey(), Q); }
+function qLoad() { Q = lsGet(qKey(), []) || []; Q.forEach(i => { if (i.status === 'sending') i.status = 'wait'; }); }
 function qPending() { return Q.filter(i => i.status === 'wait' || i.status === 'sending'); }
 function qBad() { return Q.filter(i => i.status === 'refused' || i.status === 'conflict'); }
 function qAdd(fn, args) {
@@ -409,7 +492,8 @@ async function rpc(fn, args) {
       if (error) {
         const err = new Error(error.message || 'خطأ');
         if (isNetErr(err)) throw err;
-        if (isRead) { const c = cacheGet(fn, args); if (c !== undefined) return c; }
+        /* مش بنرجع لكاش هنا: خطأ من السيرفر (صلاحية، رفض، جلسة) لازم يبان،
+           مش يتغطى ببيانات قديمة متخزنة على الموبايل */
         throw err;
       }
       if (isRead) cacheSet(fn, args, data);
@@ -424,18 +508,14 @@ async function rpc(fn, args) {
     if (c !== undefined) return c;
     throw new Error('مفيش نت، والشاشة دي محتاجة تحميل من السيرفر أول مرة');
   }
+  if (fn === 'tn_register') return { ok: false, error: 'offline_register' };
   if (Q_FNS[fn]) return qQueue(fn, args);
   throw new Error('الخطوة دي محتاجة نت — النت واقف دلوقتي');
 }
 
 function qQueue(fn, args) {
   const it = qAdd(fn, args);
-  if (fn === 'tn_register') {
-    let info = null;
-    try { info = nidInfo(String(args.p_nid || '')); } catch (e) { info = null; }
-    return { ok: true, _queued: true, qid: it.qid, team: teamName(args.p_team),
-      category: info ? info.cat : '', age: info ? info.age : null, is_reserve: !!args.p_reserve };
-  }
+  /* تسجيل اللاعب مش بيدخل الطابور خلاص: فيه رقم قومي، ومينفعش يتخزن على الموبايل */
   if (fn === 'tn_save_match') return { ok: true, _queued: true, qid: it.qid, id: null };
   return { ok: true, _queued: true, qid: it.qid };
 }
@@ -558,11 +638,12 @@ function qForce(qid) {
 }
 window.outbox = outbox; window.qForce = qForce; window.qDrop = qDrop;
 
-cacheLoad(); qLoad();
+purgeLegacy(); cacheLoad(); qLoad();
 window.addEventListener('online', () => { NET.on = true; netPaint(); syncQueue(false); });
 window.addEventListener('offline', () => { NET.on = false; netPaint(); });
 setInterval(() => { if (NET.on && !NET.busy && qPending().length) syncQueue(false); }, 30000);
 const ERR = {
+  offline_register:'تسجيل اللاعب محتاج نت. الرقم القومي مش بيتحفظ على الموبايل، فشغّل النت وسجّله دلوقتي. المباريات هي اللي بتتسجل أوفلاين وترفع لوحدها بعدين.',
   auth:'لازم تدخل الأول', not_allowed:'مش مسموح لك بالخطوة دي',
   bad_nid:'الرقم القومي مش صح (١٤ رقم وتاريخ ميلاد سليم)',
   bad_name:'الاسم قصير', no_team:'اختار الفريق', team_out:'الفريق خرج من الدورة',
@@ -669,7 +750,10 @@ const show = (id) => { VIEWS.forEach(k => $(k).classList.toggle('hide', k !== id
 const isAuthErr = (e) => /jwt|token|401|auth/i.test(String((e && e.message) || e));
 
 /* a sign-out in another tab or a dead refresh token lands here, nothing else does */
-db.auth.onAuthStateChange((evt) => { if (phoneActive()) return; if (evt === 'SIGNED_OUT') show('login'); });
+db.auth.onAuthStateChange((evt) => {
+  if (phoneActive()) return;
+  if (evt === 'SIGNED_OUT') { clearCacheNow(); show('login'); }
+});
 
 $('lgo').onclick = async () => {
   $('lerr').classList.add('hide');
@@ -684,7 +768,12 @@ $('lgo').onclick = async () => {
   show('boot');
   boot(data && data.user);
 };
-$('logout').onclick = async () => { try { await rpc('tn_bye'); } catch (e) {} await db.auth.signOut(); location.reload(); };
+$('logout').onclick = async () => {
+  try { await rpc('tn_bye'); } catch (e) {}
+  clearCacheNow();                       /* كاش الحساب بيتشال، والطابور بيتسيب لحسابه */
+  await db.auth.signOut();
+  location.reload();
+};
 
 /* a stored session never goes back to the login card: login only when there is truly no session */
 (async function start() {
@@ -698,6 +787,7 @@ $('logout').onclick = async () => { try { await rpc('tn_bye'); } catch (e) {} aw
 
 async function boot(user) {
   try {
+    setNs(user && user.id);
     S.me = user || null;
     try { await loadMe(); }
     catch (e) {
@@ -745,7 +835,7 @@ function go(name) {
   ({ home, check, register, match, more, teams, top: topScorers, settings, audit, team, users, outbox, standings, teamform: teamForm }[name] || home)();
   window.scrollTo(0, 0);
 }
-const V = (html) => { $('view').innerHTML = html; };
+const V = (html) => { $('view').innerHTML = html; const nb = fixNotice(); if (nb) $('view').insertAdjacentHTML('afterbegin', nb); };
 
 /* ---------- home ---------- */
 async function home() {
@@ -877,7 +967,7 @@ function register() {
     '<label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" id="rkeeper" style="width:auto"> حارس مرمى (واحد لكل فريق)</label>' +
     '<button class="btn" id="rsave">حفظ اللاعب</button><div id="rout"></div>');
   $('rnid').addEventListener('input', onNid);
-  $('rsave').onclick = savePlayer;
+  $('rsave').onclick = () => savePlayer(false);
   $('rnid').focus();
 }
 function onNid() {
@@ -1923,7 +2013,7 @@ window.go = go; window.prefill = prefill; window.doTransfer = doTransfer;
 window.goTeam = goTeam; window.delPlayer = delPlayer; window.restorePlayer = restorePlayer;
 window.restoreFromReg = restoreFromReg; window.delMatch = delMatch; window.userEdit = userEdit;
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {}); });
 }
 window.syncQueue = syncQueue; window.netPaint = netPaint;
 window.users = users; window.wipeScreen = wipeScreen; window.delTeam = delTeam; window.restoreTeam = restoreTeam;
